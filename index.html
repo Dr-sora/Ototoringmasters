@@ -361,6 +361,7 @@ $("tEt").onclick=()=>setTuning("et"); $("tChoir").onclick=()=>setTuning("choir")
 // depth: 0% = equal temperament, 100% = full just (lock practice); ~60-70% is a gentler everyday setting
 $("depth").oninput=e=>{ S.depth=parseInt(e.target.value,10)/100; $("depthVal").textContent=e.target.value+"%"; retuneAll(); };
 $("play").onclick=()=>{S.playing?stop():start()};
+
 $("mic").onclick=()=>{S.mic?micOff():micOn()};
 // what you listen through changes the delay and whether the mic hears the accompaniment
 const ROUTE_NOTE={wired:"伴奏をどこから聞いているかを選びます。有線イヤホンが一番正確です。",
@@ -380,7 +381,18 @@ let ctx=null, master=null, sched=null;
 // default mix: own part a bit louder than the others (sliders the user moved are left alone)
 const VOL_MINE=1.0, VOL_OTHER=0.7;
 function defaultVols(){ S.vol=S.song.parts.map((_,i)=>S.volTouched&&S.volTouched[i]?S.vol[i]:(i===S.my?VOL_MINE:VOL_OTHER)); }
-function ensureCtx(){ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=0.5;master.connect(ctx.destination)} if(ctx.state==="suspended")ctx.resume(); }
+function ensureCtx(){ if(ctx&&ctx.state==="closed"){ctx=null}
+  if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=0.5;master.connect(ctx.destination)}
+  if(ctx.state!=="running") ctx.resume().catch(()=>{}); } // iOS leaves it "interrupted" after the tab was in the background
+// Make sure audio really runs before scheduling. After backgrounding / screen lock, Safari can keep the context
+// "interrupted" or frozen (currentTime stops) and resume() never settles -> throw it away and build a new one.
+async function readyCtx(){
+  ensureCtx();
+  if(ctx.state!=="running"){ await Promise.race([ctx.resume().catch(()=>{}),new Promise(r=>setTimeout(r,400))]); }
+  const t0=ctx.currentTime; if(ctx.state==="running"){ await new Promise(r=>setTimeout(r,60)); if(ctx.currentTime>t0) return; }
+  resetCtx(); if(ctx.state!=="running") await Promise.race([ctx.resume().catch(()=>{}),new Promise(r=>setTimeout(r,400))]);
+}
+function resetCtx(){ const hadMic=S.mic; if(hadMic) micOff(); try{ if(ctx&&ctx.state!=="closed") ctx.close().catch(()=>{}); }catch(e){} ctx=null; master=null; voices=[]; ensureCtx(); if(hadMic) micOn(); }
 const hz=m=>440*Math.pow(2,(m-69)/12);
 // just-intonation offset (cents) for a note against the lowest bass note sounding at `beat`
 function bassAt(beat){ const bp=S.song.parts[S.song.parts.length-1]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
@@ -475,15 +487,26 @@ function click(t0,strong){
 // timeline: beat b plays at ctxTime = T0 + (b - B0)*spb
 let T0=0,B0=0,scheduledUntil=0,prevT0=0,prevB0=0,switchAt=0,pendingClear=false;
 const spb=()=>60/S.tempo;
-function start(){
-  if(!S.song) return; ensureCtx();
+let starting=false;
+async function start(){
+  if(!S.song||starting) return; starting=true;
+  if(ctx&&ctx.state!=="running") resetCtx(); // rebuild right here, inside the tap, where iOS allows audio to start
+  try{ await readyCtx(); } finally { starting=false; }
+  if(S.playing) return;
   const [a,bEnd]=playRange(); if(S.pos<a-1e-6||S.pos>=bEnd-0.01) S.pos=a;
   const lead=S.countIn?S.song.beatsPerMeasure:0;
   B0=S.pos; T0=ctx.currentTime+0.15+lead*spb(); scheduledUntil=S.pos; switchAt=0;
   if(lead) for(let k=0;k<lead;k++) click(ctx.currentTime+0.15+k*spb(),k===0);
-  S.playing=true; $("play").textContent="■ 停止";
+  S.playing=true; $("play").textContent="■ 停止"; lastCt=ctx.currentTime; lastCtAt=performance.now();
   sched=setInterval(tick,40); tick(); requestAnimationFrame(frame);
 }
+// watchdog: if the audio clock stops moving while we think we're playing, recover instead of hanging
+let lastCt=0, lastCtAt=0;
+function clockAlive(){ const now=performance.now(); if(ctx.currentTime!==lastCt){lastCt=ctx.currentTime;lastCtAt=now;return true} return now-lastCtAt<1500; }
+// leaving the page (other app, screen lock, tab switch) pauses playback so we never come back to a stuck player
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.playing) stop(); });
+window.addEventListener("pagehide",()=>{ if(S.playing) stop(); });
+window.addEventListener("pageshow",e=>{ if(e.persisted){ if(S.playing) stop(); if(S.mic) micOff(); } });
 function restart(){stop(true);start()}
 function stop(keep){
   S.playing=false; clearInterval(sched); $("play").textContent="▶ 再生";
@@ -521,6 +544,7 @@ function tick(){
 function curBeat(){ if(!S.playing) return S.pos; const t=ctx.currentTime; if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
 function frame(){
   if(!S.playing) return;
+  if(!clockAlive()){ stop(); resetCtx(); start(); return; }
   const b=curBeat(); const [,end]=playRange();
   if(!S.loop&&b>=end){S.pos=end;stop();return}
   S.pos=Math.max(b,B0-(S.countIn?S.song.beatsPerMeasure:0));
@@ -632,6 +656,7 @@ function isAccompaniment(m,beat,target){
     return p.notes.some(n=>beat>=n.start&&beat<n.start+n.dur&&Math.abs((m-n.midi)*100)<40)});
 }
 function listen(){
+  if(micStream&&micStream.getAudioTracks().every(t=>t.readyState==="ended")){ micOff(); $("verdict").textContent="マイクが止まりました。もう一度オンにしてください"; return; }
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
   const beat=curBeat();
