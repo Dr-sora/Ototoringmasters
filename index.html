@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>カルテット1人練習</title>
+<style>
+/* Layout: one column — score roll on top, pitch meter, then controls grouped by task */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b1f27; --muted:#5d6675; --line:#dde1e8;
+  --accent:#2f6bd8; --good:#1f9d55; --warn:#d38b00; --bad:#d23c3c;
+  --roll:#ffffff; --grid:#e8ebf0; --other:#b8c0cc;
+  --font:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
+  --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
+  --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
+main{max-width:860px;margin:0 auto;display:grid;gap:12px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+h1{font-size:18px;margin:0}
+#songTitle{color:var(--muted);font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;min-width:0}
+#roll{width:100%;height:320px;display:block;border-radius:8px;background:var(--roll);touch-action:pan-y}
+.meter{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+#noteName{font-size:28px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
+#centsBar{position:relative;height:14px;border-radius:7px;background:var(--grid)}
+#centsBar .zone{position:absolute;top:0;bottom:0;left:40%;width:20%;background:var(--good);opacity:.25;border-radius:7px}
+#centsBar .mid{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--muted)}
+#needle{position:absolute;top:-5px;width:6px;height:24px;border-radius:3px;background:var(--muted);left:50%;transform:translateX(-50%);transition:left .06s linear}
+#verdict{font-weight:700;min-width:5em;text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.lbl{font-size:12px;color:var(--muted);letter-spacing:.04em}
+button,select,input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;min-width:7em}
+button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=number]{width:4.5em}
+input[type=range]{accent-color:var(--accent)}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.part{display:grid;grid-template-columns:1fr;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px}
+.part.mine{border-color:var(--accent)}
+.part input[type=range]{width:100%}
+.part button{justify-self:start}
+.note{font-size:13px;color:var(--muted)}
+#drop{border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted)}
+.hidden{display:none}
+[hidden]{display:none!important}
+.chordnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+#chordName{font-size:22px;min-width:3em}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--bg)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff;box-shadow:none;font-weight:700}
+.loopbox{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.wheelwrap{display:grid;gap:4px;justify-items:center}
+.wheelbox{position:relative;width:88px;height:132px;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
+.wheelbox .band{position:absolute;left:4px;right:4px;top:44px;height:44px;border-radius:8px;background:var(--accent);opacity:.14;pointer-events:none}
+.wheel{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.wheel::-webkit-scrollbar{display:none}
+.wheel ol{list-style:none;margin:0;padding:44px 0}
+.wheel li{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font-size:20px;font-variant-numeric:tabular-nums;cursor:pointer;color:var(--muted)}
+.wheel li.sel{color:var(--fg);font-weight:700}
+.wheel:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>カルテット1人練習</h1><span id="songTitle">曲を読み込んでください</span></header>
+
+  <section class="card">
+    <canvas id="roll" aria-label="ピアノロール形式の譜面と音程の軌跡"></canvas>
+    <div class="meter" aria-live="polite">
+      <div id="noteName">–</div>
+      <div id="centsBar"><div class="zone"></div><div class="mid"></div><div id="needle"></div></div>
+      <div id="verdict" class="note">マイク停止中</div>
+    </div>
+    <div id="score" class="note" aria-live="polite"></div>
+    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName">–</b><span id="chordRole" class="note"></span>
+      <button id="chordToggle" aria-pressed="true" style="margin-left:auto">和音表示 ON</button></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <button id="play" class="primary">▶ 再生</button>
+      <button id="mic" aria-pressed="false">🎤 ピッチ判定 OFF</button>
+      <div class="row" style="gap:6px"><span class="lbl">音律</span>
+        <div class="seg" role="group" aria-label="音律"><button id="tEt" aria-pressed="true">平均律</button><button id="tChoir" aria-pressed="false">純正(合唱)</button><button id="tBbs" aria-pressed="false">純正(バーバーショップ)</button></div></div>
+      <label class="row" style="gap:6px"><span class="lbl">純正の強さ</span><input type="range" id="depth" min="0" max="100" step="5" value="100" style="width:110px"><span id="depthVal" style="font-variant-numeric:tabular-nums">100%</span></label>
+    </div>
+    <div class="row">
+      <label class="row" style="gap:6px"><span class="lbl">聞き方</span>
+        <select id="route"><option value="wired">有線イヤホン</option><option value="bt">Bluetoothイヤホン(AirPodsなど)</option><option value="speaker">スピーカー(イヤホンなし)</option></select></label>
+      <label class="row" style="gap:6px"><span class="lbl">音のずれ補正</span><input id="lag" type="range" min="0" max="500" step="10" value="0"><span id="lagVal">0ms</span></label>
+    </div>
+    <p id="routeNote" class="note" style="margin:0"></p>
+    <div class="row">
+      <label class="row" style="gap:6px"><span class="lbl">自分のパート</span><select id="myPart"></select></label>
+      <label class="row" style="gap:6px"><span class="lbl">テンポ</span><input id="tempo" type="range" min="40" max="140" value="80"><span id="tempoVal">80</span></label>
+    </div>
+    <div class="row">
+      <button id="loop" aria-pressed="false">🔁 区間ループ OFF</button>
+      <button id="countIn" aria-pressed="true">カウント1小節</button>
+      <button id="toTop">⏮ 最初へ</button>
+    </div>
+    <div id="loopBox" class="loopbox" hidden>
+      <div class="wheelwrap"><span class="lbl">開始小節</span><div class="wheelbox"><div class="band"></div><div id="wFrom" class="wheel" tabindex="0" aria-label="ループ開始小節"><ol></ol></div></div></div>
+      <span style="font-size:20px;color:var(--muted)">〜</span>
+      <div class="wheelwrap"><span class="lbl">終了小節</span><div class="wheelbox"><div class="band"></div><div id="wTo" class="wheel" tabindex="0" aria-label="ループ終了小節"><ol></ol></div></div></div>
+      <p class="note" style="margin:0;flex:1 1 180px">指定した小節のあいだを繰り返します。譜面を左右にスワイプして再生位置も選べます。</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="lbl">伴奏(他のパート)</span>
+    <div id="parts" class="parts"></div>
+    <p class="note" style="margin:0">自分のパートの見本の音は、慣れてきたらオフにして歌ってみてください。</p>
+  </section>
+
+  <section class="card">
+    <div id="drop">MusicXMLファイル(.musicxml / .xml)を選ぶか、ここにドロップ。一度読み込んだ曲は、次回から自動で開きます。<br><input id="file" type="file" accept=".musicxml,.xml,application/xml,text/xml"></div>
+  </section>
+</main>
+
+<script id="embedded" type="text/plain"></script>
+<script>
+"use strict";
+// ---------- MusicXML parsing ----------
+const STEP={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function parseMusicXML(text){
+  const doc=new DOMParser().parseFromString(text,"application/xml");
+  if(doc.querySelector("parsererror")) throw new Error("MusicXMLとして読めませんでした");
+  const title=(doc.querySelector("work-title")||doc.querySelector("movement-title")||{}).textContent||"無題";
+  const names={};
+  doc.querySelectorAll("score-part").forEach(sp=>{names[sp.getAttribute("id")]=(sp.querySelector("part-name")||{}).textContent||sp.getAttribute("id")});
+  let beatsPerMeasure=4, measureStarts=[], measureNums=[];
+  const parts=[];
+  doc.querySelectorAll("part").forEach((p,pi)=>{
+    let divisions=1, t=0, lastStart=0; const notes=[]; const mStarts=[], mNums=[];
+    p.querySelectorAll(":scope > measure").forEach(m=>{
+      mStarts.push(t); mNums.push(parseInt(m.getAttribute("number"),10));
+      const d=m.querySelector("attributes > divisions"); if(d) divisions=parseFloat(d.textContent);
+      const ts=m.querySelector("attributes > time > beats"); const bt=m.querySelector("attributes > time > beat-type");
+      if(ts&&bt) beatsPerMeasure=parseFloat(ts.textContent)*4/parseFloat(bt.textContent);
+      for(const el of m.children){
+        if(el.tagName==="backup"){t-=parseFloat(el.querySelector("duration").textContent)/divisions;continue}
+        if(el.tagName==="forward"){t+=parseFloat(el.querySelector("duration").textContent)/divisions;continue}
+        if(el.tagName!=="note") continue;
+        if(el.querySelector("grace")) continue;
+        const dur=parseFloat((el.querySelector("duration")||{textContent:"0"}).textContent)/divisions;
+        const isChord=!!el.querySelector("chord");
+        const start=isChord?lastStart:t;
+        if(!isChord){lastStart=t;t+=dur}
+        if(el.querySelector("rest")) continue;
+        const pe=el.querySelector("pitch"); if(!pe) continue;
+        const midi=12*(parseInt(pe.querySelector("octave").textContent,10)+1)+STEP[pe.querySelector("step").textContent]+parseFloat((pe.querySelector("alter")||{textContent:"0"}).textContent);
+        const ties=[...el.querySelectorAll(":scope > tie")].map(x=>x.getAttribute("type"));
+        const ly=el.querySelector("lyric text"); const syl=el.querySelector("lyric syllabic");
+        let lyric=ly?ly.textContent:""; if(lyric&&syl&&(syl.textContent==="begin"||syl.textContent==="middle")) lyric+="-";
+        notes.push({start,dur,midi,lyric,tieStop:ties.includes("stop"),tieStart:ties.includes("start"),isChord});
+      }
+    });
+    // merge ties (same pitch, contiguous)
+    const merged=[];
+    for(const n of notes){
+      if(n.tieStop){const prev=[...merged].reverse().find(x=>x.midi===n.midi&&Math.abs(x.start+x.dur-n.start)<1e-6);if(prev){prev.dur+=n.dur;continue}}
+      merged.push({start:n.start,dur:n.dur,midi:n.midi,lyric:n.lyric,chordLow:false,isChord:n.isChord});
+    }
+    if(pi===0){measureStarts=mStarts;measureNums=mNums}
+    parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t});
+  });
+  const end=Math.max(...parts.map(p=>p.end));
+  return {title,parts,beatsPerMeasure,measureStarts,measureNums,end};
+}
+
+// ---------- chord analysis ----------
+// templates: intervals from root with degree labels; "opt" intervals may be missing (omitted 5th)
+const CHORDS=[
+  {sfx:"",   iv:[0,4,7],    deg:["R","3","5"]},
+  {sfx:"m",  iv:[0,3,7],    deg:["R","♭3","5"]},
+  {sfx:"7",  iv:[0,4,7,10], deg:["R","3","5","7"]},
+  {sfx:"m7", iv:[0,3,7,10], deg:["R","♭3","5","7"]},
+  {sfx:"6",  iv:[0,4,7,9],  deg:["R","3","5","6"]},
+  {sfx:"maj7",iv:[0,4,7,11],deg:["R","3","5","M7"]},
+  {sfx:"9",  iv:[0,4,7,10,2],deg:["R","3","5","7","9"]},
+  {sfx:"9",  iv:[0,4,10,2], deg:["R","3","7","9"]},
+  {sfx:"7",  iv:[0,4,10],   deg:["R","3","7"]},
+  {sfx:"m6", iv:[0,3,7,9],  deg:["R","♭3","5","6"]},
+  {sfx:"°7", iv:[0,3,6,9],  deg:["R","♭3","♭5","°7"]},
+  {sfx:"ø7", iv:[0,3,6,10], deg:["R","♭3","♭5","7"]},
+  {sfx:"dim",iv:[0,3,6],    deg:["R","♭3","♭5"]},
+  {sfx:"+",  iv:[0,4,8],    deg:["R","3","♯5"]},
+  {sfx:"7+5",iv:[0,4,8,10], deg:["R","3","♯5","7"]},
+  {sfx:"sus4",iv:[0,5,7],   deg:["R","4","5"]},
+  {sfx:"7sus4",iv:[0,5,7,10],deg:["R","4","5","7"]},
+  {sfx:"",   iv:[0,4],      deg:["R","3"]},
+  {sfx:"m",  iv:[0,3],      deg:["R","♭3"]},
+  {sfx:"5",  iv:[0,7],      deg:["R","5"]},
+];
+const PCN=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+const DEG_JA={"R":"根音","3":"第3音","♭3":"第3音(短)","5":"第5音","♭5":"第5音(減)","♯5":"第5音(増)","7":"第7音","M7":"第7音(長)","°7":"第7音(減)","6":"第6音","9":"第9音","4":"第4音"};
+function nameChord(midis){
+  if(!midis.length) return null;
+  const pcs=[...new Set(midis.map(m=>((Math.round(m)%12)+12)%12))];
+  const bassPc=((Math.round(Math.min(...midis))%12)+12)%12;
+  if(pcs.length===1) return null;
+  let best=null;
+  for(const r of pcs){ const ivs=pcs.map(pc=>(pc-r+12)%12);
+    CHORDS.forEach((c,ci)=>{ if(ivs.length!==c.iv.length) return; if(!ivs.every(v=>c.iv.includes(v))) return;
+      const score=ci+(r===bassPc?0:100); if(!best||score<best.score) best={score,r,c}; }); }
+  if(!best) return null;
+  const {r,c}=best;
+  return {name:PCN[r]+c.sfx+(r!==bassPc?"/"+PCN[bassPc]:""),root:r,q:c.sfx,degOf:pc=>{const i=c.iv.indexOf((pc-r+12)%12);return i<0?null:c.deg[i]}};
+}
+function analyze(song){
+  const pts=new Set(); song.parts.forEach(p=>p.notes.forEach(n=>{pts.add(+n.start.toFixed(6));pts.add(+(n.start+n.dur).toFixed(6))}));
+  const t=[...pts].sort((a,b)=>a-b); const segs=[];
+  for(let i=0;i+1<t.length;i++){ const a=t[i], b=t[i+1], mid=(a+b)/2;
+    const sounding=song.parts.map(p=>p.notes.filter(n=>mid>=n.start&&mid<n.start+n.dur).map(n=>n.midi));
+    const ch=nameChord(sounding.flat());
+    segs.push({start:a,end:b,name:ch?ch.name:null,root:ch?ch.root:null,q:ch?ch.q:null,deg:sounding.map(ms=>ms.length&&ch?ch.degOf(((Math.round(ms[0])%12)+12)%12):null)});
+  }
+  // merge equal neighbours
+  const out=[]; for(const sg of segs){const l=out[out.length-1]; if(l&&l.name===sg.name&&l.end===sg.start&&l.deg.join()===sg.deg.join()&&l.root===sg.root&&l.q===sg.q) l.end=sg.end; else out.push({...sg});}
+  return out;
+}
+function segAt(beat){ const ss=S.song.segs; let lo=0,hi=ss.length-1; while(lo<=hi){const m=(lo+hi)>>1; if(beat<ss[m].start) hi=m-1; else if(beat>=ss[m].end) lo=m+1; else return ss[m];} return null; }
+
+// ---------- state ----------
+const S={song:null,my:0,playing:false,pos:0,tempo:80,loop:false,countIn:true,loopFrom:1,loopTo:8,
+  mute:[],vol:[],guideMine:true,chords:true,mic:false,tuning:"et",depth:1,trace:[],route:"wired",lag:0};
+const $=id=>document.getElementById(id);
+const NAMES=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+const noteLabel=m=>NAMES[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+function store(k,v){try{localStorage.setItem("qp_"+k,JSON.stringify(v))}catch(e){}}
+function load(k,d){try{const v=localStorage.getItem("qp_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+
+function measureBeat(num){ // beat position of the start of measure `num`
+  const i=S.song.measureNums.indexOf(num);
+  if(i<0) return num<S.song.measureNums[0]?0:S.song.end;
+  return S.song.measureStarts[i];
+}
+function loopRange(){
+  const a=measureBeat(S.loopFrom);
+  const bi=S.song.measureNums.indexOf(S.loopTo);
+  const b=bi<0?S.song.end:(bi+1<S.song.measureStarts.length?S.song.measureStarts[bi+1]:S.song.end);
+  return [a,Math.max(b,a+S.song.beatsPerMeasure)];
+}
+function playRange(){ return S.loop?loopRange():[0,S.song.end]; }
+function measureAt(beat){
+  const ms=S.song.measureStarts; let i=0; while(i+1<ms.length&&ms[i+1]<=beat+1e-9) i++; return S.song.measureNums[i];
+}
+
+// ---------- UI setup ----------
+function setSong(song){
+  song.segs=analyze(song);
+  S.song=song; computeOffsets(song); const nM=song.measureNums.filter(n=>n>=1).length; $("songTitle").textContent=song.title+"・"+song.parts.length+"パート・"+nM+"小節";
+  const sel=$("myPart"); sel.innerHTML="";
+  song.parts.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=p.name;sel.appendChild(o)});
+  S.my=Math.min(load("my",1),song.parts.length-1); sel.value=S.my;
+  S.mute=song.parts.map(()=>false); S.volTouched=song.parts.map(()=>false); defaultVols();
+  const first=song.measureNums.find(n=>n>=1)??song.measureNums[0];
+  S.loopFrom=first; S.loopTo=Math.min(first+7,song.measureNums[song.measureNums.length-1]);
+  const nums=song.measureNums.filter(n=>n>=1);
+  wFrom.setValues(nums,S.loopFrom); wTo.setValues(nums,S.loopTo);
+  S.pos=0; S.trace=[];
+  buildParts(); draw();
+}
+function buildParts(){
+  const box=$("parts"); box.innerHTML="";
+  S.song.parts.forEach((p,i)=>{
+    const d=document.createElement("div"); d.className="part"+(i===S.my?" mine":"");
+    const b=document.createElement("button"); b.id="mute"+i;
+    const isMine=i===S.my;
+    const on=isMine?S.guideMine:!S.mute[i];
+    b.setAttribute("aria-pressed",String(on));
+    b.textContent=(on?"🔊 ":"🔇 ")+p.name;
+    b.onclick=()=>{ if(isMine){S.guideMine=!S.guideMine}else{S.mute[i]=!S.mute[i]} buildParts(); };
+    const r=document.createElement("input"); r.type="range"; r.min=0; r.max=1; r.step=0.05; r.value=S.vol[i]; r.id="vol"+i;
+    r.setAttribute("aria-label",p.name+"の音量");
+    r.oninput=()=>{S.vol[i]=parseFloat(r.value);S.volTouched[i]=true};
+    const lab=document.createElement("span"); lab.className="note"; lab.textContent=isMine?"自分のパート(見本の音)":"伴奏";
+    d.append(b,lab,r); box.appendChild(d);
+  });
+}
+$("myPart").onchange=e=>{S.my=parseInt(e.target.value,10);store("my",S.my);defaultVols();S.trace=[];buildParts();draw()};
+$("tempo").oninput=e=>{S.tempo=parseInt(e.target.value,10);$("tempoVal").textContent=S.tempo;if(S.playing){restart()}};
+// ---------- drum-roll wheels (native scroll + snap = inertia for free) ----------
+function makeWheel(el,onChange){
+  const ol=el.querySelector("ol"), IH=44; let vals=[], idx=0, timer=null;
+  const mark=i=>[...ol.children].forEach((li,k)=>li.classList.toggle("sel",k===i));
+  function settle(){const i=Math.max(0,Math.min(vals.length-1,Math.round(el.scrollTop/IH))); if(i!==idx){idx=i;mark(i);onChange(vals[idx])}}
+  el.addEventListener("scroll",()=>{clearTimeout(timer);mark(Math.round(el.scrollTop/IH));timer=setTimeout(settle,120)});
+  el.addEventListener("keydown",e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();api.set(vals[Math.max(0,Math.min(vals.length-1,idx+(e.key==="ArrowDown"?1:-1)))],true,true)}});
+  const api={
+    setValues(v,cur){vals=v;ol.innerHTML="";v.forEach(n=>{const li=document.createElement("li");li.textContent=n;li.onclick=()=>api.set(n,true,true);ol.appendChild(li)});api.set(cur,false)},
+    set(v,smooth,notify){const i=Math.max(0,vals.indexOf(v));idx=i;mark(i);el.scrollTo({top:i*IH,behavior:smooth?"smooth":"auto"});if(notify)onChange(vals[i])},
+    get(){return vals[idx]}
+  };
+  return api;
+}
+const wFrom=makeWheel($("wFrom"),v=>{S.loopFrom=v;if(S.loopTo<v){S.loopTo=v;wTo.set(v,true)}onLoopChanged()});
+const wTo=makeWheel($("wTo"),v=>{S.loopTo=v;if(S.loopFrom>v){S.loopFrom=v;wFrom.set(v,true)}onLoopChanged()});
+function onLoopChanged(){ if(!S.song) return; if(S.playing){restart()} else {S.pos=loopRange()[0];draw()} }
+$("loop").onclick=e=>{S.loop=!S.loop;const b=e.currentTarget;b.setAttribute("aria-pressed",String(S.loop));b.textContent=S.loop?"🔁 区間ループ ON":"🔁 区間ループ OFF";
+  $("loopBox").hidden=!S.loop; if(!S.song) return;
+  if(S.loop){wFrom.set(S.loopFrom,false);wTo.set(S.loopTo,false); const [a,bb]=loopRange(); if(S.pos<a||S.pos>=bb) S.pos=a}
+  if(S.playing) restart(); else draw()};
+$("chordToggle").onclick=e=>{S.chords=!S.chords;e.currentTarget.setAttribute("aria-pressed",String(S.chords));e.currentTarget.textContent=S.chords?"和音表示 ON":"和音表示 OFF";store("chords",S.chords);draw()};
+$("toTop").onclick=()=>{if(!S.song)return; const was=S.playing; if(was)stop(true); S.pos=S.loop?loopRange()[0]:0; S.trace=[]; if(was)start(); else draw()};
+$("countIn").onclick=e=>{S.countIn=!S.countIn;e.currentTarget.setAttribute("aria-pressed",String(S.countIn))};
+function setTuning(t){ S.tuning=t; $("tEt").setAttribute("aria-pressed",String(t==="et")); $("tChoir").setAttribute("aria-pressed",String(t==="choir")); $("tBbs").setAttribute("aria-pressed",String(t==="bbs")); retuneAll(); }
+$("tEt").onclick=()=>setTuning("et"); $("tChoir").onclick=()=>setTuning("choir"); $("tBbs").onclick=()=>setTuning("bbs");
+// depth: 0% = equal temperament, 100% = full just (lock practice); ~60-70% is a gentler everyday setting
+$("depth").oninput=e=>{ S.depth=parseInt(e.target.value,10)/100; $("depthVal").textContent=e.target.value+"%"; retuneAll(); };
+$("play").onclick=()=>{S.playing?stop():start()};
+$("mic").onclick=()=>{S.mic?micOff():micOn()};
+const ROUTE_NOTE={wired:"有線イヤホンが一番正確です。",
+  bt:"Bluetoothイヤホンは音が0.2〜0.3秒ほど遅れて届くため、判定をその分ずらしています。合わない場合は「音のずれ補正」を調整してください。",
+  speaker:"スピーカーで鳴らすときは、マイクが伴奏を拾わないようにエコー除去を使います。自分のパートの見本の音は自動でオフにし、伴奏と同じ高さの音は判定から外します。伴奏の音量は小さめがおすすめです。"};
+function setRoute(r,keepLag){
+  S.route=r; store("route",r); $("routeNote").textContent=ROUTE_NOTE[r];
+  if(!keepLag){S.lag=r==="bt"?250:r==="speaker"?60:0; $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; store("lag",S.lag)}
+  if(r==="speaker"&&S.guideMine){S.guideMine=false; if(S.song) buildParts()}
+  if(S.mic){micOff();micOn()}
+}
+$("route").onchange=e=>setRoute(e.target.value,false);
+$("lag").oninput=e=>{S.lag=parseInt(e.target.value,10);$("lagVal").textContent=S.lag+"ms";store("lag",S.lag)};
+
+// ---------- audio ----------
+let ctx=null, master=null, sched=null;
+// default mix: own part a bit louder than the others (sliders the user moved are left alone)
+const VOL_MINE=1.0, VOL_OTHER=0.7;
+function defaultVols(){ S.vol=S.song.parts.map((_,i)=>S.volTouched&&S.volTouched[i]?S.vol[i]:(i===S.my?VOL_MINE:VOL_OTHER)); }
+function ensureCtx(){ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=0.5;master.connect(ctx.destination)} if(ctx.state==="suspended")ctx.resume(); }
+const hz=m=>440*Math.pow(2,(m-69)/12);
+// just-intonation offset (cents) for a note against the lowest bass note sounding at `beat`
+function bassAt(beat){ const bp=S.song.parts[S.song.parts.length-1]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
+// reference = the chord's root (R) from the chord analysis; falls back to the bass part's note when no chord name fits
+function rawCents(sg,partIdx,midi,beat){ const pc=((Math.round(midi)%12)+12)%12;
+  if(sg&&sg.root!=null){ const iv=(pc-sg.root+12)%12; let o=QT()[sg.q]; if(Array.isArray(o)) o=o[sg.v||0]; return o&&o[iv]!=null?o[iv]:BT()[iv]; }
+  if(partIdx===S.song.parts.length-1) return 0; const b=bassAt(beat); return b==null?0:BT()[((Math.round(midi-b)%12)+12)%12]; }
+function heldFix(sg,partIdx,midi){ const fx=sg&&sg.fix&&sg.fix[partIdx]; return fx&&fx.m===Math.round(midi)?fx:null; }
+// cents at `beat` (a gliding held note is followed along its curve, so pitch judging matches what you hear)
+function justCents(partIdx,midi,beat){ const sg=segAt(beat); const fx=heldFix(sg,partIdx,midi);
+  if(fx){ if(fx.to==null) return fx.c; const dt=Math.max(0,(beat-sg.start)*spb()); return fx.to+(fx.c-fx.to)*Math.exp(-dt/glideTc(sg,fx)); }
+  return rawCents(sg,partIdx,midi,beat)+(sg&&sg.off||0); }
+// what the synth should aim for from `beat` on, and how fast (time constant, s)
+function justAim(partIdx,midi,beat){ const sg=segAt(beat+1e-6); const fx=heldFix(sg,partIdx,midi);
+  if(fx&&fx.to!=null) return {cents:fx.to,tc:glideTc(sg,fx)}; return {cents:justCents(partIdx,midi,beat+1e-6),tc:0.015}; }
+// Common-tone anchoring: shift each chord as a whole so notes held over from the previous chord keep their pitch
+// (no audible bend on tied notes). The shift is capped at +-DRIFT_MAX cents vs. ET so the song cannot drift away;
+// after a rest or a chord with no held notes it falls back to root = ET.
+const DRIFT_MAX=25;
+// m6 reading from context: if the next chord's root is a 4th above the 6th (Fm6 -> G = Dø7 -> G) or a 4th above the
+// implied dominant (Fm6 -> E♭ = rootless B♭9 -> E♭), or is that dominant itself (Em6 -> A7), the chord acts as a dominant/ø7 -> use 5:6:7:9 (variant 1);
+// otherwise (e.g. plagal Fm6 -> C) keep the minor triad pure (variant 0).
+function m6Pref(song,k){ const sg=song.segs[k]; let nx=null; for(let j=k+1;j<song.segs.length;j++){ const c=song.segs[j]; if(c.root!=null&&!(c.q===sg.q&&c.root===sg.root)){nx=c;break} }
+  if(!nx) return 0; const d=(nx.root-sg.root+12)%12; return (d===2||d===5||d===10)?1:0; }
+// Held (tied) notes never change pitch. The rest of the new chord is placed to fit them, weighting the held notes
+// by how much their interval matters (root/5th > 3rd > 7th, 4th, 6th, 9th). Nothing held -> root back to ET.
+const DEG_W={"R":3,"5":3,"3":2,"♭3":2};
+function wMedian(items){ if(!items.length) return null; items=[...items].sort((a,b)=>a.d-b.d); const tot=items.reduce((a,x)=>a+x.w,0); let acc=0;
+  for(const x of items){ acc+=x.w; if(acc>=tot/2-1e-9) return x.d; } return items[items.length-1].d; }
+function computeOffsets(song){ for(const mode of JMODES){ const keep=CM; CM=mode; computeOffsets1(song); CM=keep;
+    for(const sg of song.segs){ sg.m=sg.m||{}; sg.m[mode]={off:sg.off,v:sg.v,fix:sg.fix}; } }
+  for(const sg of song.segs){ const m=sg.m[CM]; sg.off=m.off; sg.v=m.v; sg.fix=m.fix; } }
+function computeOffsets1(song){ let prev=null, prevT=null;
+  for(const [k,sg] of song.segs.entries()){ const mid=(sg.start+sg.end)/2;
+    const at=sg.start+1e-6; // the notes sounding right at the chord change
+    const nts=song.parts.map(p=>p.notes.find(n=>at>=n.start&&at<n.start+n.dur)||null);
+    const snd=nts.map(n=>n?n.midi:null);
+    const cont=prev&&prev.end===sg.start;
+    const held=nts.map((n,i)=>cont&&!!n&&n.start<sg.start-1e-9&&prevT[i]&&prevT[i].m===n.midi); // tied/sustained across the change (a re-sung repeat is NOT held)
+    const fitOf=r=>{ const it=[]; snd.forEach((m,i)=>{ if(held[i]) it.push({d:prevT[i].c-r[i],w:DEG_W[sg.deg[i]]||1}); }); return it; };
+    const nv=Array.isArray(QT()[sg.q])?QT()[sg.q].length:1; let best=null;
+    for(let v=0;v<nv;v++){ sg.v=v; const r=snd.map((m,i)=>m==null?null:rawCents(sg,i,m,mid)); let cost=0;
+      const it=fitOf(r); if(it.length){ const md=wMedian(it); cost=it.reduce((a,x)=>a+x.w*Math.abs(x.d-md),0)+Math.max(0,Math.abs(md)-DRIFT_MAX)*it.length; }
+      if(nv>1&&v!==m6Pref(song,k)) cost+=5; // context decides unless held notes clearly favour the other reading
+      if(!best||cost<best.cost-1e-6) best={v,cost,r}; }
+    sg.v=best.v; const raw=best.r;
+    let off=0; sg.fix={};
+    if(cont&&sg.root==null) off=prev.off; // unison / passing tones: new notes follow the last chord's shift
+    else { const md=wMedian(fitOf(raw)); if(md!=null) off=Math.max(-DRIFT_MAX,Math.min(DRIFT_MAX,md)); }
+    sg.off=+off.toFixed(2);
+    // held notes start where they were and then ease into their pure place in the new chord (no target in unnamed chords)
+    snd.forEach((m,i)=>{ if(!held[i]) return; let to=sg.root==null?null:raw[i]+sg.off;
+      if(to!=null) to=prevT[i].c+Math.max(-GLIDE_CAP,Math.min(GLIDE_CAP,to-prevT[i].c)); // a held note bends by GLIDE_CAP cents at most
+      const endB=Math.min(nts[i].start+nts[i].dur,sg.end); if(to!=null&&((endB-sg.start)*spb()<GLIDE_MIN_LEFT||Math.abs(to-prevT[i].c)<=0.5)) to=null; // too short to bend: keep the pitch
+      sg.fix[i]={m,c:prevT[i].c,to,endB}; });
+    prev=sg; prevT=snd.map((m,i)=>m==null?null:sg.fix[i]?{m,c:sg.fix[i].to!=null?sg.fix[i].to:sg.fix[i].c}:{m,c:raw[i]+sg.off}); } }
+// glide length for a held note that has to move: quick enough to land well before the note ends, slow enough not to sound like a new attack.
+// at most GLIDE_MAX seconds, and at most a third of what is left of the note (time constant = glide/3, ~95% there at the end)
+// (research: Hermode/Stange move held notes far more gently than 0.2 s / 30 c -> 0.4 s, half the remaining note, 22 c)
+const GLIDE_MAX=0.4, GLIDE_CAP=22, GLIDE_MIN_LEFT=0.25;
+function glideTc(sg,fx){ const left=(fx.endB-sg.start)*spb(); return Math.max(0.01,Math.min(GLIDE_MAX,left/2))/3; }
+let voices=[];
+function freqAt(v,seg){ return hz(v.midi+(S.tuning!=="et"&&seg.c?S.depth*seg.c[S.tuning]/100:0)); }
+const tcOf=sg=>(S.tuning!=="et"&&sg.tc&&sg.tc[S.tuning])||0.015;
+function applyTuning(v,from){
+  for(const o of [v.o1,v.o2]){ o.frequency.cancelScheduledValues(from); }
+  let cur=v.segs[0]; for(const sg of v.segs){ if(sg.time<=from) cur=sg; }
+  const k=[1,2];
+  [v.o1,v.o2].forEach((o,j)=>{ o.frequency.setTargetAtTime(freqAt(v,cur)*k[j],from,0.015);
+    for(const sg of v.segs){ if(sg.time>from) o.frequency.setTargetAtTime(freqAt(v,sg)*k[j],sg.time,tcOf(sg)) } });
+}
+function retuneAll(){ if(!ctx) return; const now=ctx.currentTime; voices=voices.filter(v=>v.end>now); for(const v of voices) applyTuning(v,now); }
+function voice(midi,t0,dur,gain,segs){
+  segs=segs||[{time:t0,cents:0}];
+  const g=ctx.createGain(); g.gain.setValueAtTime(0,t0);
+  g.gain.linearRampToValueAtTime(gain,t0+0.04); g.gain.setValueAtTime(gain,Math.max(t0+0.05,t0+dur-0.06)); g.gain.linearRampToValueAtTime(0,t0+dur);
+  const f=ctx.createBiquadFilter(); f.type="lowpass"; f.frequency.value=1400; f.Q.value=0.7;
+  const o1=ctx.createOscillator(); o1.type="triangle"; o1.frequency.value=hz(midi);
+  const o2=ctx.createOscillator(); o2.type="sine"; o2.frequency.value=hz(midi)*2; const g2=ctx.createGain(); g2.gain.value=0.15;
+  o1.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(master);
+  o1.start(t0); o2.start(t0); o1.stop(t0+dur+0.05); o2.stop(t0+dur+0.05);
+  const v={o1,o2,midi,segs,end:t0+dur+0.05};
+  o1.frequency.setValueAtTime(freqAt(v,segs[0]),t0); o2.frequency.setValueAtTime(freqAt(v,segs[0])*2,t0);
+  for(const sg of segs.slice(1)){ o1.frequency.setTargetAtTime(freqAt(v,sg),sg.time,tcOf(sg)); o2.frequency.setTargetAtTime(freqAt(v,sg)*2,sg.time,tcOf(sg)); }
+  voices.push(v);
+}
+function click(t0,strong){
+  const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=strong?1600:1100;
+  g.gain.setValueAtTime(0.25,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.05);
+  o.connect(g).connect(master); o.start(t0); o.stop(t0+0.06);
+}
+// timeline: beat b plays at ctxTime = T0 + (b - B0)*spb
+let T0=0,B0=0,scheduledUntil=0,prevT0=0,prevB0=0,switchAt=0,pendingClear=false;
+const spb=()=>60/S.tempo;
+function start(){
+  if(!S.song) return; ensureCtx();
+  const [a,bEnd]=playRange(); if(S.pos<a-1e-6||S.pos>=bEnd-0.01) S.pos=a;
+  const lead=S.countIn?S.song.beatsPerMeasure:0;
+  B0=S.pos; T0=ctx.currentTime+0.15+lead*spb(); scheduledUntil=S.pos; switchAt=0;
+  if(lead) for(let k=0;k<lead;k++) click(ctx.currentTime+0.15+k*spb(),k===0);
+  S.playing=true; $("play").textContent="■ 停止";
+  sched=setInterval(tick,40); tick(); requestAnimationFrame(frame);
+}
+function restart(){stop(true);start()}
+function stop(keep){
+  S.playing=false; clearInterval(sched); $("play").textContent="▶ 再生";
+  if(ctx){master.disconnect();master=ctx.createGain();master.gain.value=0.5;master.connect(ctx.destination)} voices=[];
+  if(!keep){draw()}
+}
+function tick(){
+  const [a,b]=playRange();
+  for(let guard=0;guard<4;guard++){
+    const horizon=B0+(ctx.currentTime+0.25-T0)/spb();
+    if(scheduledUntil>=horizon) break;
+    const segEnd=Math.min(horizon,b);
+    const from=scheduledUntil;
+    S.song.parts.forEach((p,i)=>{
+      const on=i===S.my?S.guideMine:!S.mute[i]; if(!on||S.vol[i]<=0) return;
+      for(const n of p.notes){
+        // also pick up a note already sounding where playback starts (start in the middle of a held note, or loop restart)
+        const resume=Math.abs(from-B0)<1e-9&&n.start<from-1e-9&&n.start+n.dur>from+0.05;
+        if(resume||(n.start>=from-1e-9&&n.start<segEnd-1e-9)){
+          const s=Math.max(0,n.start,resume?from:0), e=Math.min(n.start+n.dur,b);
+          const segBeats=[s,...S.song.segs.map(x=>x.start).filter(x=>x>s+1e-9&&x<e-1e-9)];
+          const segs=segBeats.map(bb=>{ const c={},tc={}; for(const md of JMODES){ const a=withMode(md,()=>justAim(i,n.midi,bb)); c[md]=a.cents; tc[md]=a.tc; } return {time:T0+(bb-B0)*spb(),c,tc}; });
+          voice(n.midi,T0+(s-B0)*spb(),Math.max(0.08,(e-s)*spb()),0.22*S.vol[i],segs);
+        }
+      }
+    });
+    scheduledUntil=segEnd;
+    if(segEnd>=b-1e-9){
+      if(S.loop){ // jump back: shift timeline so that b maps to a
+        prevT0=T0; prevB0=B0; T0=T0+(b-B0)*spb(); switchAt=T0; pendingClear=true; B0=a; scheduledUntil=a;
+      }else{ scheduledUntil=Infinity; break; }
+    }
+  }
+}
+function curBeat(){ if(!S.playing) return S.pos; const t=ctx.currentTime; if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
+function frame(){
+  if(!S.playing) return;
+  const b=curBeat(); const [,end]=playRange();
+  if(!S.loop&&b>=end){S.pos=end;stop();return}
+  S.pos=Math.max(b,B0-(S.countIn?S.song.beatsPerMeasure:0));
+  draw(); requestAnimationFrame(frame);
+}
+
+// ---------- pitch detection ----------
+let micStream=null, analyser=null, buf=null, micTimer=null;
+async function micOn(){
+  ensureCtx();
+  try{
+    const aec=S.route==="speaker";
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:aec,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){ $("verdict").textContent="マイクを使えません"; return; }
+  const src=ctx.createMediaStreamSource(micStream); analyser=ctx.createAnalyser(); analyser.fftSize=2048; src.connect(analyser);
+  buf=new Float32Array(analyser.fftSize); S.mic=true;
+  $("mic").setAttribute("aria-pressed","true"); $("mic").textContent="🎤 ピッチ判定 ON";
+  micTimer=setInterval(listen,30);
+  if(!S.playing) requestAnimationFrame(idleFrame);
+}
+function micOff(){
+  S.mic=false; clearInterval(micTimer); if(micStream) micStream.getTracks().forEach(t=>t.stop());
+  $("mic").setAttribute("aria-pressed","false"); $("mic").textContent="🎤 ピッチ判定 OFF"; $("verdict").textContent="マイク停止中"; $("noteName").textContent="–";
+  $("needle").style.left="50%"; $("needle").style.background="var(--muted)";
+}
+function idleFrame(){ if(S.mic&&!S.playing){draw();requestAnimationFrame(idleFrame)} }
+// McLeod pitch method (NSDF)
+function detect(x,sr){
+  let rms=0; for(const v of x) rms+=v*v; rms=Math.sqrt(rms/x.length); if(rms<0.01) return null;
+  const N=x.length, minLag=Math.floor(sr/1000), maxLag=Math.floor(sr/65);
+  const nsdf=new Float32Array(maxLag+1);
+  for(let tau=minLag;tau<=maxLag;tau++){
+    let ac=0,m=0; for(let i=0;i<N-tau;i++){ac+=x[i]*x[i+tau];m+=x[i]*x[i]+x[i+tau]*x[i+tau]}
+    nsdf[tau]=m>0?2*ac/m:0;
+  }
+  let maxV=0; const peaks=[];
+  for(let tau=minLag+1;tau<maxLag;tau++){ if(nsdf[tau]>0&&nsdf[tau]>nsdf[tau-1]&&nsdf[tau]>=nsdf[tau+1]){peaks.push(tau);if(nsdf[tau]>maxV)maxV=nsdf[tau]} }
+  if(maxV<0.6) return null;
+  const tau=peaks.find(t=>nsdf[t]>=0.9*maxV);
+  const a=nsdf[tau-1],b=nsdf[tau],c=nsdf[tau+1]; const shift=(a-c)/(2*(a-2*b+c)||1);
+  return sr/(tau+shift);
+}
+const JUST={0:0,1:11.73,2:3.91,3:15.64,4:-13.69,5:-1.96,6:-17.49,7:1.96,8:13.69,9:-15.64,10:-31.17,11:-11.73}; // cents vs ET, from ratios 1/1,16/15,9/8,6/5,5/4,4/3,7/5,3/2,8/5,5/3,7/4,15/8
+// chord-quality overrides (ratio vs root). The 7/4 "barbershop seventh" is used only in dominant-type chords.
+const C=r=>+(1200*Math.log2(r)).toFixed(2);
+const RAT=(m)=>Object.fromEntries(Object.entries(m).map(([iv,r])=>[iv,+(C(r)-100*iv).toFixed(2)]));
+const JUST_Q_BBS={
+  "m7":  RAT({3:6/5,7:3/2,10:9/5}),          // 10:12:15:18 (7th = 5th of the minor 3rd)
+  "ø7":  RAT({3:6/5,6:7/5,10:9/5}),          // 5:6:7:9 (= rootless dominant 9th)
+  "dim": RAT({3:6/5,6:7/5}),                 // 5:6:7
+  "°7":  RAT({3:6/5,6:7/5,9:5/3}),           // 15:18:21:25
+  "+":   RAT({4:5/4,8:25/16}),
+  "7+5": RAT({4:5/4,8:25/16,10:7/4}),
+  "maj7":RAT({4:5/4,7:3/2,11:15/8}),         // 8:10:12:15
+  "6":   RAT({4:5/4,7:3/2,9:5/3}),
+  // m6: two pure readings, picked per chord so held notes move least (plain 5/3 would give a rough 25/18 tritone)
+  "m6":  [RAT({3:6/5,7:3/2,9:12/7}),       //  a) minor triad kept, 6th raised to 12/7 (b3-6 = 10/7)
+          RAT({3:7/6,7:3/2,9:5/3})],       //  b) rootless dominant 9th, 5:6:7:9 from the 6th (b3 = the 7th, 7/6)
+};
+// choir mode: 5-limit only (no 7th harmonic). Dominant 7th = 16/9 (a pure 4th below the octave of the root).
+const JUST_CHOIR={...JUST,6:C(45/32)-600,10:C(16/9)-1000};
+const JUST_Q_CHOIR={
+  "7":   RAT({4:5/4,7:3/2,10:16/9}), "9":RAT({4:5/4,7:3/2,10:16/9,2:9/8}), "7sus4":RAT({5:4/3,7:3/2,10:16/9}),
+  "m7":  RAT({3:6/5,7:3/2,10:9/5}),
+  "ø7":  RAT({3:6/5,6:64/45,10:9/5}),
+  "dim": RAT({3:6/5,6:64/45}),
+  "°7":  RAT({3:6/5,6:64/45,9:5/3}),
+  "+":   RAT({4:5/4,8:25/16}), "7+5":RAT({4:5/4,8:25/16,10:16/9}),
+  "maj7":RAT({4:5/4,7:3/2,11:15/8}),
+  "6":   RAT({4:5/4,7:3/2,9:5/3}),
+  "m6":  RAT({3:6/5,7:3/2,9:5/3}),
+};
+// which just mode the tuning functions are computing for (both are precomputed so you can switch while playing)
+let CM="bbs"; const JMODES=["choir","bbs"];
+const QT=()=>CM==="choir"?JUST_Q_CHOIR:JUST_Q_BBS, BT=()=>CM==="choir"?JUST_CHOIR:JUST;
+function withMode(mode,fn){ const keep=CM; CM=mode; const ss=S.song&&S.song.segs;
+  if(ss) for(const sg of ss){ const m=sg.m&&sg.m[mode]; if(m){sg.off=m.off;sg.v=m.v;sg.fix=m.fix;} }
+  try{ return fn(); } finally { CM=keep; if(ss) for(const sg of ss){ const m=sg.m&&sg.m[keep]; if(m){sg.off=m.off;sg.v=m.v;sg.fix=m.fix;} } } }
+function targetAt(beat){
+  const p=S.song.parts[S.my]; const n=p.notes.find(n=>beat>=n.start&&beat<n.start+n.dur&&!n.isChord)||p.notes.find(n=>beat>=n.start&&beat<n.start+n.dur);
+  if(!n) return null;
+  let t=n.midi;
+  if(S.tuning!=="et"){
+    t+=S.depth*withMode(S.tuning,()=>justCents(S.my,n.midi,beat))/100;
+  }
+  return t;
+}
+// judging window (cents relative to the target), set per interval:
+//  root / 5th: strict.  3rds, 6ths, 7ths: anything from the just target to ET counts (+-margin), because measured
+//  ensembles and listeners accept that whole range.  Barbershop mode 7th = "lock" target, judged tightly around 7/4.
+const JUDGE={strict:10, loose:10, lock:12, warn:20, onsetMs:130};
+function judgeInfo(beat){
+  const p=S.song.parts[S.my]; const n=p.notes.find(n=>beat>=n.start&&beat<n.start+n.dur&&!n.isChord)||p.notes.find(n=>beat>=n.start&&beat<n.start+n.dur);
+  if(!n) return null;
+  const off=S.tuning==="et"?0:S.depth*withMode(S.tuning,()=>justCents(S.my,n.midi,beat));
+  const sg=segAt(beat); const d=sg?sg.deg[S.my]:null; let lo,hi,kind;
+  if(S.tuning==="et"||d==null||d==="R"||d==="5"){ lo=-JUDGE.strict; hi=JUDGE.strict; kind="strict"; }
+  else if(S.tuning==="bbs"&&d==="7"&&sg.q!=="m7"&&sg.q!=="ø7"){ lo=-JUDGE.lock; hi=JUDGE.lock; kind="lock"; }
+  else { const et=-off; lo=Math.min(0,et)-JUDGE.loose; hi=Math.max(0,et)+JUDGE.loose; kind="range"; } // et = where ET lies, seen from the target
+  return {n,target:n.midi+off/100,lo,hi,kind,onset:(beat-n.start)*spb()*1000<JUDGE.onsetMs};
+}
+function grade(c,j){ if(c>=j.lo&&c<=j.hi) return "g"; if(c>=j.lo-JUDGE.warn&&c<=j.hi+JUDGE.warn) return "w"; return "b"; }
+// per-note score: share of steady (post-onset) frames inside the window. >=80% good, >=50% pass
+function noteScore(){ const by=new Map(); for(const t of S.trace){ if(t.key==null||t.st==null) continue; const a=by.get(t.key)||[0,0]; a[1]++; if(t.st==="g") a[0]++; by.set(t.key,a); }
+  let good=0,pass=0,n=0; for(const [,a] of by){ if(a[1]<3) continue; n++; const r=a[0]/a[1]; if(r>=0.8) good++; else if(r>=0.5) pass++; } return {n,good,pass}; }
+function isAccompaniment(m,beat,target){
+  if(target!=null&&Math.abs((m-target)*100)<40) return false;
+  return S.song.parts.some((p,i)=>{const on=i===S.my?S.guideMine:!S.mute[i]; if(!on) return false;
+    return p.notes.some(n=>beat>=n.start&&beat<n.start+n.dur&&Math.abs((m-n.midi)*100)<40)});
+}
+function listen(){
+  analyser.getFloatTimeDomainData(buf);
+  const f=detect(buf,ctx.sampleRate);
+  const beat=curBeat();
+  if(!f){ $("noteName").textContent="–"; return; }
+  const m=69+12*Math.log2(f/440);
+  $("noteName").textContent=noteLabel(m);
+  const sb=beat-S.lag/1000*S.tempo/60; // the beat the singer is actually on
+  const J=S.playing&&sb>=B0-1e-6&&sb>=0?judgeInfo(sb):null; const target=J?J.target:null;
+  if(S.route==="speaker"&&S.playing&&isAccompaniment(m,sb,target)){ $("verdict").style.color="var(--muted)"; $("verdict").textContent="伴奏を拾っています"; return; }
+  let cents=null;
+  if(target!=null){ cents=(m-target)*100; while(cents>600)cents-=1200; while(cents<-600)cents+=1200; }
+  if(cents==null){ $("verdict").textContent=S.playing?"休み":"再生すると判定"; $("needle").style.left="50%"; $("needle").style.background="var(--muted)"; }
+  else{
+    const c=Math.max(-50,Math.min(50,cents));
+    $("needle").style.left=(50+c)+"%";
+    const z=document.querySelector("#centsBar .zone"); z.style.left=(50+Math.max(-50,J.lo))+"%"; z.style.width=(Math.min(50,J.hi)-Math.max(-50,J.lo))+"%";
+    const st=grade(cents,J); const col=st==="g"?"var(--good)":st==="w"?"var(--warn)":"var(--bad)";
+    $("needle").style.background=col;
+    $("verdict").style.color=J.onset?"var(--muted)":col;
+    $("verdict").textContent=J.onset?"入り":st==="g"?(J.kind==="lock"?"ロック":"OK"):cents>J.hi?"高い +"+Math.round(cents):"低い "+Math.round(cents);
+  }
+  if(S.playing){ const st=cents==null||!J||J.onset?null:grade(cents,J); S.trace.push({beat:sb,m,st,key:J&&!J.onset?J.n.start:null});
+    const sc=noteScore(); $("score").textContent=sc.n?`判定した音 ${sc.n}・よく合った ${sc.good}・合格 ${sc.pass}(1音の80%以上/50%以上が枠内)`:""; }
+  if(S.trace.length>4000) S.trace.splice(0,1000);
+}
+
+// ---------- drawing ----------
+const cv=$("roll"), g2=cv.getContext("2d");
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function draw(){
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+  if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  g2.setTransform(dpr,0,0,dpr,0,0); g2.clearRect(0,0,W,H);
+  if(!S.song){g2.fillStyle=css("--muted");g2.font="14px "+css("--font");g2.fillText("MusicXMLを読み込むと、ここに譜面が流れます",16,H/2);return}
+  const mine=S.song.parts[S.my];
+  const all=S.song.parts.flatMap(p=>p.notes.map(n=>n.midi)); let lo=Math.min(...all)-2, hi=Math.max(...all)+2;
+  const pxBeat=Math.max(36,W/10), headX=W*0.3, lyricH=22, top=S.chords?40:18;
+  const y=m=>top+(hi-m)/(hi-lo)*(H-lyricH-top-8);
+  const xb=b=>headX+(b-S.pos)*pxBeat;
+  // pitch grid
+  g2.font="11px "+css("--font");
+  for(let m=Math.ceil(lo);m<=hi;m++){
+    const pc=((m%12)+12)%12; if([1,3,6,8,10].includes(pc)) continue;
+    g2.strokeStyle=css("--grid"); g2.lineWidth=1; g2.beginPath(); g2.moveTo(0,y(m)); g2.lineTo(W,y(m)); g2.stroke();
+    if(pc===0||pc===7){g2.fillStyle=css("--muted");g2.fillText(noteLabel(m),4,y(m)-2)}
+  }
+  // loop shading & measure lines
+  const [la,lb]=S.loop?loopRange():[-1e9,1e9];
+  g2.fillStyle=css("--grid"); g2.globalAlpha=0.5;
+  if(xb(la)>0) g2.fillRect(0,0,Math.min(W,xb(la)),H); if(xb(lb)<W) g2.fillRect(Math.max(0,xb(lb)),0,W,H);
+  g2.globalAlpha=1;
+  S.song.measureStarts.forEach((b,i)=>{const x=xb(b); if(x<-10||x>W+10) return;
+    g2.strokeStyle=css("--line"); g2.beginPath(); g2.moveTo(x,0); g2.lineTo(x,H-lyricH); g2.stroke();
+    g2.fillStyle=css("--muted"); g2.fillText(String(S.song.measureNums[i]),x+3,12)});
+  // chord strip
+  if(S.chords){ let prev=null, lastX=-1e9;
+    for(const sg of S.song.segs){ const x=xb(sg.start); if(xb(sg.end)<0||x>W){prev=sg.name;continue}
+      if(sg.name&&sg.name!==prev){ const act=S.pos>=sg.start&&S.pos<sg.end; g2.font=(act?"bold ":"")+"13px "+css("--font");
+        const tx=Math.max(x+2,lastX+4); if(tx<W){ g2.fillStyle=act?css("--fg"):css("--muted"); g2.fillText(sg.name,tx,30); lastX=tx+g2.measureText(sg.name).width; } }
+      prev=sg.name; } }
+  const degLabel=(pi,n,x1,x2,yy,onBar)=>{ if(!S.chords) return; let prev=null;
+    for(const sg of S.song.segs){ if(sg.end<=n.start+1e-9||sg.start>=n.start+n.dur-1e-9) continue; const d=sg.deg[pi];
+      const sx=Math.max(x1,xb(sg.start)); if(sx>=x2-6) continue;
+      if(d&&d!==prev){ g2.font=(onBar?"bold 11px ":"10px ")+css("--font"); g2.fillStyle=onBar?"#fff":css("--muted"); g2.fillText(d,sx+(onBar?5:2),yy); }
+      prev=d; } };
+  // other parts
+  S.song.parts.forEach((p,i)=>{ if(i===S.my) return;
+    g2.strokeStyle=css("--other"); g2.lineWidth=3; g2.lineCap="round";
+    for(const n of p.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W) continue; 
+      g2.beginPath(); g2.moveTo(x1+2,y(n.midi)); g2.lineTo(x2-2,y(n.midi)); g2.stroke();
+      degLabel(i,n,x1,x2,y(n.midi)-4,false);}
+  });
+  // my part
+  const bh=Math.max(8,(H-lyricH-top-8)/(hi-lo)*0.9); let lyrEnd=-1e9;
+  for(const n of mine.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W) continue;
+    const active=S.pos>=n.start&&S.pos<n.start+n.dur;
+    g2.fillStyle=css("--accent"); g2.globalAlpha=active?1:0.55;
+    roundRect(x1+1,y(n.midi)-bh/2,Math.max(4,x2-x1-2),bh,bh/2); g2.globalAlpha=1;
+    if(bh>=11) degLabel(S.my,n,x1,x2,y(n.midi)+4,true); else degLabel(S.my,n,x1,x2,y(n.midi)-bh/2-2,false);
+    if(n.lyric){g2.font=(active?"bold ":"")+"13px "+css("--font"); const lx=Math.max(x1+2,lyrEnd+3); g2.fillStyle=active?css("--fg"):css("--muted"); g2.fillText(n.lyric,lx,H-6); lyrEnd=lx+g2.measureText(n.lyric).width;}
+  }
+  // trace
+  for(const t of S.trace){const x=xb(t.beat); if(x<0||x>W||t.m<lo||t.m>hi) continue;
+    g2.fillStyle=t.st==null?css("--muted"):t.st==="g"?css("--good"):t.st==="w"?css("--warn"):css("--bad");
+    g2.beginPath(); g2.arc(x,y(t.m),2.2,0,Math.PI*2); g2.fill();}
+  // current chord readout
+  const cur=segAt(Math.max(0,S.pos)); const nm=cur&&cur.name?cur.name:"–"; const d=cur?cur.deg[S.my]:null;
+  const role=d?S.song.parts[S.my].name+" は "+(DEG_JA[d]||d):(cur&&cur.name?S.song.parts[S.my].name+" は休みか経過音":"");
+  if($("chordName").textContent!==nm) $("chordName").textContent=nm; if($("chordRole").textContent!==role) $("chordRole").textContent=role;
+  // playhead
+  g2.strokeStyle=css("--fg"); g2.lineWidth=2; g2.beginPath(); g2.moveTo(headX,0); g2.lineTo(headX,H-lyricH); g2.stroke();
+}
+function roundRect(x,y,w,h,r){g2.beginPath();g2.moveTo(x+r,y);g2.arcTo(x+w,y,x+w,y+h,r);g2.arcTo(x+w,y+h,x,y+h,r);g2.arcTo(x,y+h,x,y,r);g2.arcTo(x,y,x+w,y,r);g2.closePath();g2.fill()}
+window.addEventListener("resize",draw);
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",draw);
+// drag to scrub when stopped
+// ---------- scrubbing: drag with inertia, trackpad two-finger swipe ----------
+const pxPerBeat=()=>Math.max(36,cv.clientWidth/10);
+function clampPos(){ if(!S.song) return; S.pos=Math.max(0,Math.min(S.song.end,S.pos)); }
+let dragX=null, samples=[], fling=null;
+function stopFling(){ if(fling){cancelAnimationFrame(fling);fling=null} }
+cv.addEventListener("pointerdown",e=>{ if(!S.song) return; stopFling(); if(S.playing) stop(true);
+  dragX=e.clientX; samples=[{x:e.clientX,t:performance.now()}]; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove",e=>{ if(dragX==null) return;
+  S.pos-=(e.clientX-dragX)/pxPerBeat(); dragX=e.clientX; clampPos();
+  const now=performance.now(); samples.push({x:e.clientX,t:now}); while(samples.length>2&&now-samples[0].t>100) samples.shift(); draw(); });
+function endDrag(){ if(dragX==null) return; dragX=null;
+  const a=samples[0], b=samples[samples.length-1]; const dt=b.t-a.t;
+  let v=dt>0?-(b.x-a.x)/dt/pxPerBeat():0; // beats per ms
+  if(performance.now()-b.t>80) v=0;
+  let last=performance.now();
+  const step=now=>{ const d=now-last; last=now; S.pos+=v*d; clampPos(); v*=Math.pow(0.995,d); draw();
+    if(Math.abs(v)*1000>0.05&&S.pos>0&&S.pos<S.song.end) fling=requestAnimationFrame(step); else fling=null; };
+  if(Math.abs(v)*1000>0.3) fling=requestAnimationFrame(step); }
+cv.addEventListener("pointerup",endDrag); cv.addEventListener("pointercancel",endDrag);
+cv.addEventListener("wheel",e=>{ if(!S.song) return;
+  const dx=e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX;
+  if(Math.abs(dx)<=Math.abs(e.deltaY)&&!e.shiftKey) return; // vertical: let the page scroll
+  e.preventDefault(); stopFling(); if(S.playing) stop(true);
+  const unit=e.deltaMode===1?16:e.deltaMode===2?cv.clientWidth:1;
+  S.pos+=dx*unit/pxPerBeat(); clampPos(); draw(); },{passive:false});
+
+// ---------- loading ----------
+function loadText(t,remember){ try{ setSong(parseMusicXML(t)); if(remember){try{localStorage.setItem("qp_score",t)}catch(e){}} }catch(e){ $("songTitle").textContent=e.message; } }
+$("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true))};
+$("drop").addEventListener("dragover",e=>e.preventDefault());
+$("drop").addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.text().then(t=>loadText(t,true))});
+{const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms";}
+S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords)); $("chordToggle").textContent=S.chords?"和音表示 ON":"和音表示 OFF";
+const emb=$("embedded").textContent.trim();
+let saved=null; try{saved=localStorage.getItem("qp_score")}catch(e){}
+if(emb) loadText(emb); else if(saved) loadText(saved); else draw();
+</script>
+</body>
+</html>
