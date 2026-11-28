@@ -56,7 +56,7 @@ input[type=range]{accent-color:var(--accent)}
 .hidden{display:none}
 [hidden]{display:none!important}
 .chordnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
-#chordName{font-size:22px;min-width:3em}
+#chordName{font-size:clamp(17px,5vw,22px);line-height:1.2;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:var(--bg)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:#fff;box-shadow:none;font-weight:700}
@@ -72,6 +72,7 @@ input[type=range]{accent-color:var(--accent)}
 .wheel li.sel{color:var(--fg);font-weight:700}
 .wheel:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .seg button{white-space:nowrap}
+#solfa[aria-pressed="true"],#chordToggle[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -86,11 +87,12 @@ input[type=range]{accent-color:var(--accent)}
       <div id="verdict" class="note">マイク停止中</div>
     </div>
     <div id="score" class="note" aria-live="polite"></div>
-    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName">–</b><span id="chordRole" class="note"></span>
-      <button id="chordToggle" aria-pressed="true" style="margin-left:auto">和音表示 ON</button></div>
+    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName">–</b>
+      <button id="chordToggle" aria-pressed="true" style="margin-left:auto;white-space:nowrap" title="和音名と各パートの度数の表示">和音表示</button>
+      <span id="chordRole" class="note" style="flex-basis:100%"></span></div>
     <div class="row">
       <label class="row" style="gap:6px"><span class="lbl">和音の表記</span><select id="chordFmt"><option value="name">コード名(G7)</option><option value="roman">度数(V7)</option><option value="both">両方</option></select></label>
-      <label class="row" style="gap:6px"><span class="lbl">音名</span><select id="solfa"><option value="abc">C D E(英語音名)</option><option value="do">ド レ ミ(移動ド)</option></select></label>
+      <button id="solfa" aria-pressed="false" title="音名を d r m f s l t(移動ド)で表示">移動ド</button>
     </div>
   </section>
 
@@ -249,7 +251,7 @@ const S={song:null,my:0,playing:false,pos:0,tempo:80,loop:false,countIn:true,loo
   mute:[],vol:[],guideMine:true,chords:true,mic:false,tuning:"et",depth:1,trace:[],route:"wired",lag:0};
 const $=id=>document.getElementById(id);
 const NAMES=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
-const SOLFA=["ド","ド♯","レ","ミ♭","ミ","ファ","ファ♯","ソ","ソ♯","ラ","シ♭","シ"];
+const SOLFA=["d","d♯","r","m♭","m","f","f♯","s","s♯","l","t♭","t"];
 const pcOf=m=>((Math.round(m)%12)+12)%12;
 // movable do: ド = the key's tonic (major) / relative major's tonic (minor)
 const solfa=m=>SOLFA[(pcOf(m)-(S.song?S.song.doPc:0)+12)%12];
@@ -340,8 +342,8 @@ $("loop").onclick=e=>{S.loop=!S.loop;const b=e.currentTarget;b.setAttribute("ari
   if(S.loop){wFrom.set(S.loopFrom,false);wTo.set(S.loopTo,false); const [a,bb]=loopRange(); if(S.pos<a||S.pos>=bb) S.pos=a}
   if(S.playing) restart(); else draw()};
 $("chordFmt").onchange=e=>{S.chordFmt=e.target.value;store("chordFmt",S.chordFmt);draw()};
-$("solfa").onchange=e=>{S.solfa=e.target.value==="do";store("solfa",S.solfa);draw()};
-$("chordToggle").onclick=e=>{S.chords=!S.chords;e.currentTarget.setAttribute("aria-pressed",String(S.chords));e.currentTarget.textContent=S.chords?"和音表示 ON":"和音表示 OFF";store("chords",S.chords);draw()};
+$("solfa").onclick=e=>{S.solfa=!S.solfa;e.currentTarget.setAttribute("aria-pressed",String(S.solfa));store("solfa",S.solfa);draw()};
+$("chordToggle").onclick=e=>{S.chords=!S.chords;e.currentTarget.setAttribute("aria-pressed",String(S.chords));store("chords",S.chords);draw()};
 $("toTop").onclick=()=>{if(!S.song)return; const was=S.playing; if(was)stop(true); S.pos=S.loop?loopRange()[0]:0; S.trace=[]; if(was)start(); else draw()};
 $("countIn").onclick=e=>{S.countIn=!S.countIn;e.currentTarget.setAttribute("aria-pressed",String(S.countIn))};
 function setTuning(t){ S.tuning=t; $("tEt").setAttribute("aria-pressed",String(t==="et")); $("tChoir").setAttribute("aria-pressed",String(t==="choir")); $("tBbs").setAttribute("aria-pressed",String(t==="bbs")); retuneAll(); }
@@ -749,8 +751,8 @@ $("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadTex
 $("drop").addEventListener("dragover",e=>e.preventDefault());
 $("drop").addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.text().then(t=>loadText(t,true))});
 {const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms";}
-S.chordFmt=load("chordFmt","name"); $("chordFmt").value=S.chordFmt; S.solfa=load("solfa",false); $("solfa").value=S.solfa?"do":"abc";
-S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords)); $("chordToggle").textContent=S.chords?"和音表示 ON":"和音表示 OFF";
+S.chordFmt=load("chordFmt","name"); $("chordFmt").value=S.chordFmt; S.solfa=load("solfa",false); $("solfa").setAttribute("aria-pressed",String(S.solfa));
+S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords));
 const emb=$("embedded").textContent.trim();
 let saved=null; try{saved=localStorage.getItem("qp_score")}catch(e){}
 if(emb) loadText(emb); else if(saved) loadText(saved); else draw();
