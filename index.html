@@ -154,6 +154,7 @@ function parseMusicXML(text){
   const kf=doc.querySelector("key > fifths"), km=doc.querySelector("key > mode");
   const fifths=kf?parseInt(kf.textContent,10):0, minor=!!km&&km.textContent.trim()==="minor";
   const doPc=((fifths*7)%12+12)%12, tonicPc=minor?(doPc+9)%12:doPc;
+  const doStep=(((fifths*4)%7)+7)%7; // letter of "do" counted C=0..B=6 (each sharp in the key moves do up a 5th = 4 letters)
   const parts=[];
   doc.querySelectorAll("part").forEach((p,pi)=>{
     let divisions=1, t=0, lastStart=0; const notes=[]; const mStarts=[], mNums=[];
@@ -177,20 +178,21 @@ function parseMusicXML(text){
         const ties=[...el.querySelectorAll(":scope > tie")].map(x=>x.getAttribute("type"));
         const ly=el.querySelector("lyric text"); const syl=el.querySelector("lyric syllabic");
         let lyric=ly?ly.textContent:""; if(lyric&&syl&&(syl.textContent==="begin"||syl.textContent==="middle")) lyric+="-";
-        notes.push({start,dur,midi,lyric,tieStop:ties.includes("stop"),tieStart:ties.includes("start"),isChord});
+        const step="CDEFGAB".indexOf(pe.querySelector("step").textContent);
+        notes.push({start,dur,midi,step,lyric,tieStop:ties.includes("stop"),tieStart:ties.includes("start"),isChord});
       }
     });
     // merge ties (same pitch, contiguous)
     const merged=[];
     for(const n of notes){
       if(n.tieStop){const prev=[...merged].reverse().find(x=>x.midi===n.midi&&Math.abs(x.start+x.dur-n.start)<1e-6);if(prev){prev.dur+=n.dur;continue}}
-      merged.push({start:n.start,dur:n.dur,midi:n.midi,lyric:n.lyric,chordLow:false,isChord:n.isChord});
+      merged.push({start:n.start,dur:n.dur,midi:n.midi,step:n.step,lyric:n.lyric,chordLow:false,isChord:n.isChord});
     }
     if(pi===0){measureStarts=mStarts;measureNums=mNums}
     parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t});
   });
   const end=Math.max(...parts.map(p=>p.end));
-  return {title,parts,beatsPerMeasure,measureStarts,measureNums,end,doPc,tonicPc,minor};
+  return {title,parts,beatsPerMeasure,measureStarts,measureNums,end,doPc,doStep,tonicPc,minor};
 }
 
 // ---------- chord analysis ----------
@@ -251,10 +253,18 @@ const S={song:null,my:0,playing:false,pos:0,tempo:80,loop:false,countIn:true,loo
   mute:[],vol:[],guideMine:true,chords:true,mic:false,tuning:"et",depth:1,trace:[],route:"wired",lag:0};
 const $=id=>document.getElementById(id);
 const NAMES=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
-const SOLFA=["d","d♯","r","m♭","m","f","f♯","s","s♯","l","t♭","t"];
+// chromatic movable-do: raised = di ri fi si li, lowered = ma sa ta (ra/lo are written as di/si)
+const SOLFA=["d","di","r","ri/ma","m","f","fi/sa","s","si","l","li/ta","t"]; // when the spelling is unknown (e.g. the mic)
+const SOL_BASE=["d","r","m","f","s","l","t"], SOL_DIA=[0,2,4,5,7,9,11];
+const SOL_UP={d:"di",r:"ri",f:"fi",s:"si",l:"li"}, SOL_DOWN={m:"ma",s:"sa",t:"ta"};
 const pcOf=m=>((Math.round(m)%12)+12)%12;
 // movable do: ド = the key's tonic (major) / relative major's tonic (minor)
 const solfa=m=>SOLFA[(pcOf(m)-(S.song?S.song.doPc:0)+12)%12];
+// spelled syllable for a score note: the written letter decides ri vs ma, fi vs sa, li vs ta
+function solfaNote(n){ const rel=(pcOf(n.midi)-S.song.doPc+12)%12; if(n.step==null||n.step<0) return SOLFA[rel];
+  const d=((n.step-S.song.doStep)%7+7)%7, b=SOL_BASE[d]; let diff=((rel-SOL_DIA[d])%12+12)%12; if(diff>6) diff-=12;
+  if(diff===0) return b; if(diff===1&&SOL_UP[b]) return SOL_UP[b]; if(diff===-1&&SOL_DOWN[b]) return SOL_DOWN[b];
+  const t=SOLFA[rel]; return t.includes("/")?t.split("/")[diff>0?0:1]:t; }
 const noteLabel=m=>S.solfa?solfa(m):NAMES[pcOf(m)]+(Math.floor(Math.round(m)/12)-1);
 // roman numerals relative to the tonic; secondary dominants also shown as V7/x
 const RN=["I","♭II","II","♭III","III","IV","♯IV","V","♭VI","VI","♭VII","VII"];
@@ -701,7 +711,7 @@ function draw(){
     g2.fillStyle=css("--accent"); g2.globalAlpha=active?1:0.55;
     roundRect(x1+1,y(n.midi)-bh/2,Math.max(4,x2-x1-2),bh,bh/2); g2.globalAlpha=1;
     if(bh>=11) degLabel(S.my,n,x1,x2,y(n.midi)+4,true); else degLabel(S.my,n,x1,x2,y(n.midi)-bh/2-2,false);
-    if(S.solfa&&x2-x1>14){ g2.font="bold 11px "+css("--font"); g2.fillStyle=css("--accent"); g2.fillText(solfa(n.midi),x1+2,y(n.midi)+bh/2+11); } // below the bar, so it never hits the chord-tone label
+    if(S.solfa&&x2-x1>14){ g2.font="bold 11px "+css("--font"); g2.fillStyle=css("--accent"); g2.fillText(solfaNote(n),x1+2,y(n.midi)+bh/2+11); } // below the bar, so it never hits the chord-tone label
     if(n.lyric){g2.font=(active?"bold ":"")+"13px "+css("--font"); const lx=Math.max(x1+2,lyrEnd+3); g2.fillStyle=active?css("--fg"):css("--muted"); g2.fillText(n.lyric,lx,H-6); lyrEnd=lx+g2.measureText(n.lyric).width;}
   }
   // trace
