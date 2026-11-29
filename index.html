@@ -329,7 +329,7 @@ function buildParts(){
   });
 }
 $("myPart").onchange=e=>{S.my=parseInt(e.target.value,10);store("my",S.my);defaultVols();S.trace=[];buildParts();draw()};
-$("tempo").oninput=e=>{S.tempo=parseInt(e.target.value,10);$("tempoVal").textContent=S.tempo;if(S.playing){restart()}};
+$("tempo").oninput=e=>{ const b=S.playing?curBeat():null; S.tempo=parseInt(e.target.value,10); $("tempoVal").textContent=S.tempo; if(S.playing) retempo(b); };
 // ---------- drum-roll wheels (native scroll + snap = inertia for free) ----------
 function makeWheel(el,onChange){
   const ol=el.querySelector("ol"), IH=44; let vals=[], idx=0, timer=null;
@@ -508,6 +508,16 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.playing
 window.addEventListener("pagehide",()=>{ if(S.playing) stop(); });
 window.addEventListener("pageshow",e=>{ if(e.persisted){ if(S.playing) stop(); if(S.mic) micOff(); } });
 function restart(){stop(true);start()}
+// seamless tempo change: keep the playhead where it is and re-anchor the timeline at the new tempo
+// (no count-in, no jump back). Notes sounding right now are re-struck from this point with a short crossfade.
+function retempo(b){
+  if(b==null||b<B0-1e-6||!ctx){ restart(); return; } // still in the count-in: just start over
+  const now=ctx.currentTime, old=master;
+  old.gain.setTargetAtTime(0,now,0.01); setTimeout(()=>{try{old.disconnect()}catch(e){}},120);
+  master=ctx.createGain(); master.gain.value=0.5; master.connect(ctx.destination); voices=[];
+  B0=b; T0=now+0.02; scheduledUntil=b; switchAt=0; prevT0=T0; prevB0=B0; pendingClear=false;
+  tick();
+}
 function stop(keep){
   S.playing=false; clearInterval(sched); $("play").textContent="▶ 再生";
   if(ctx){master.disconnect();master=ctx.createGain();master.gain.value=0.5;master.connect(ctx.destination)} voices=[];
