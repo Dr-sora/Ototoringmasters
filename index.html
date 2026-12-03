@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>カルテット1人練習</title>
+<title>カルテット1人練習 | Ototoring masters</title>
+<meta name="description" content="バーバーショップ・合唱のパート練習。3パートの伴奏とマイクの音程判定。">
+<meta name="theme-color" content="#2f6bd8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="カルテット練習">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 /* Layout: one column — score roll on top, pitch meter, then controls grouped by task */
 :root{
@@ -23,7 +32,7 @@
   --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(32px,env(safe-area-inset-bottom,0px))}
 main{max-width:860px;margin:0 auto;display:grid;gap:12px}
 header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 h1{font-size:18px;margin:0}
@@ -801,6 +810,7 @@ S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",Strin
 const emb=$("embedded").textContent.trim();
 let saved=null; try{saved=localStorage.getItem("qp_score")}catch(e){}
 if(emb) loadText(emb); else if(saved) loadText(saved); else draw();
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
 </html>
