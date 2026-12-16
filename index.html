@@ -52,6 +52,8 @@ input[type=range]{accent-color:var(--accent)}
 .part input[type=range]{width:100%}
 .part button{justify-self:start}
 .note{font-size:13px;color:var(--muted)}
+#lib{display:flex;gap:8px;align-items:center;margin:-4px 0 12px}
+#lib select{flex:1;min-width:0}
 #drop{border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted)}
 .hidden{display:none}
 [hidden]{display:none!important}
@@ -78,6 +80,8 @@ input[type=range]{accent-color:var(--accent)}
 <body>
 <main>
   <header><h1>カルテット1人練習</h1><span id="songTitle">曲を読み込んでください</span></header>
+  <div id="lib"><span class="lbl" style="white-space:nowrap">保存した曲</span><select id="libSel" aria-label="保存した曲"><option value="">(まだありません)</option></select>
+    <button id="libDel" title="選んだ曲をこの端末から消す">削除</button></div>
 
   <section class="card">
     <canvas id="roll" aria-label="ピアノロール形式の譜面と音程の軌跡"></canvas>
@@ -134,7 +138,7 @@ input[type=range]{accent-color:var(--accent)}
   </section>
 
   <section class="card">
-    <div id="drop">MusicXMLファイル(.musicxml / .xml)を選ぶか、ここにドロップ。一度読み込んだ曲は、次回から自動で開きます。<br><input id="file" type="file" accept=".musicxml,.xml,application/xml,text/xml"></div>
+    <div id="drop">MusicXMLファイル(.musicxml / .xml)を選ぶか、ここにドロップ。読み込んだ曲はこの端末に保存され、上の「保存した曲」からいつでも選べます。<br><input id="file" type="file" accept=".musicxml,.xml,application/xml,text/xml"></div>
   </section>
 </main>
 
@@ -791,16 +795,45 @@ cv.addEventListener("wheel",e=>{ if(!S.song) return;
   S.pos+=dx*unit/pxPerBeat(); clampPos(); draw(); },{passive:false});
 
 // ---------- loading ----------
-function loadText(t,remember){ try{ setSong(parseMusicXML(t)); if(remember){try{localStorage.setItem("qp_score",t)}catch(e){}} }catch(e){ $("songTitle").textContent=e.message; } }
-$("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true))};
+// song library: every loaded MusicXML is kept in this browser (IndexedDB, keyed by title)
+const LIB={db:null};
+function libOpen(){ return new Promise(res=>{ try{ const r=indexedDB.open("qp_lib",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("songs",{keyPath:"title"});
+  r.onsuccess=()=>{LIB.db=r.result;res(r.result)}; r.onerror=()=>res(null); }catch(e){res(null)} }); }
+function libTx(mode,fn){ return new Promise(res=>{ if(!LIB.db) return res(null); try{ const tx=LIB.db.transaction("songs",mode), st=tx.objectStore("songs");
+  const rq=fn(st); tx.oncomplete=()=>res(rq?rq.result:null); tx.onerror=tx.onabort=()=>res(null); }catch(e){res(null)} }); }
+async function libList(){ const all=await libTx("readonly",st=>st.getAll())||[]; return all.sort((a,b)=>a.title.localeCompare(b.title,"ja",{numeric:true})); }
+async function libRefresh(cur){ const all=await libList(), sel=$("libSel"); sel.innerHTML="";
+  if(!all.length){ sel.add(new Option("(まだありません)","")); sel.disabled=true; $("libDel").disabled=true; return; }
+  sel.disabled=false; $("libDel").disabled=false;
+  for(const s of all) sel.add(new Option(s.title,s.title));
+  if(cur&&all.some(s=>s.title===cur)) sel.value=cur; }
+function setLast(t){ try{localStorage.setItem("qp_last",t)}catch(e){} }
+async function loadText(t,remember){ let song; try{ song=parseMusicXML(t); setSong(song); }catch(e){ $("songTitle").textContent=e.message; return; }
+  if(remember){ await libTx("readwrite",st=>st.put({title:song.title,xml:t,saved:Date.now()})); setLast(song.title);
+    if(!LIB.db){ try{localStorage.setItem("qp_score",t)}catch(e){} } await libRefresh(song.title); } }
+$("libSel").onchange=async()=>{ const k=$("libSel").value; if(!k) return; if(S.playing) stop();
+  const rec=await libTx("readonly",st=>st.get(k)); if(rec){ loadText(rec.xml,false); setLast(k); } };
+$("libDel").onclick=async()=>{ const k=$("libSel").value; if(!k||!confirm("「"+k+"」をこの端末から消しますか?")) return;
+  await libTx("readwrite",st=>st.delete(k)); await libRefresh(S.song&&S.song.title);
+  if(S.song&&S.song.title===k){ const n=$("libSel").value; if(n) $("libSel").onchange(); } };
+$("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true)); e.target.value=""};
 $("drop").addEventListener("dragover",e=>e.preventDefault());
 $("drop").addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.text().then(t=>loadText(t,true))});
 {const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms";}
 S.chordFmt=load("chordFmt","name"); $("chordFmt").value=S.chordFmt; S.solfa=load("solfa",false); $("solfa").setAttribute("aria-pressed",String(S.solfa));
 S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords));
 const emb=$("embedded").textContent.trim();
-let saved=null; try{saved=localStorage.getItem("qp_score")}catch(e){}
-if(emb) loadText(emb); else if(saved) loadText(saved); else draw();
+(async()=>{ await libOpen();
+  let saved=null, last=null; try{saved=localStorage.getItem("qp_score"); last=localStorage.getItem("qp_last")}catch(e){}
+  // move the single song kept by older versions into the library
+  if(saved&&LIB.db){ try{ const t=parseMusicXML(saved).title; await libTx("readwrite",st=>st.put({title:t,xml:saved,saved:Date.now()})); if(!last){last=t;setLast(t);} localStorage.removeItem("qp_score"); }catch(e){} }
+  if(emb){ loadText(emb); await libRefresh(); return; }
+  let rec=last?await libTx("readonly",st=>st.get(last)):null;
+  if(!rec){ const all=await libList(); rec=all[0]||null; }
+  if(rec){ loadText(rec.xml,false); await libRefresh(rec.title); }
+  else if(saved){ loadText(saved,false); await libRefresh(); }
+  else { draw(); await libRefresh(); } })();
 </script>
 </body>
 </html>
