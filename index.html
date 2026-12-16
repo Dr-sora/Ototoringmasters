@@ -9,18 +9,18 @@
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --fg:#1b1f27; --muted:#5d6675; --line:#dde1e8;
   --accent:#2f6bd8; --good:#1f9d55; --warn:#d38b00; --bad:#d23c3c;
-  --roll:#ffffff; --grid:#e8ebf0; --other:#b8c0cc;
+  --roll:#ffffff; --grid:#e8ebf0; --other:#b8c0cc; --piano:#c9a46a;
   --font:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
   --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
-  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}}
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; --piano:#8a7046; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
   --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
-  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; --piano:#8a7046; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
@@ -152,7 +152,10 @@ function parseMusicXML(text){
   if(doc.querySelector("parsererror")) throw new Error("MusicXMLとして読めませんでした");
   const title=(doc.querySelector("work-title")||doc.querySelector("movement-title")||{}).textContent||"無題";
   const names={};
-  doc.querySelectorAll("score-part").forEach(sp=>{names[sp.getAttribute("id")]=(sp.querySelector("part-name")||{}).textContent||sp.getAttribute("id")});
+  const pianoIds=new Set(); // piano/keyboard parts: by name, or by General MIDI program 1-8 (pianos)
+  doc.querySelectorAll("score-part").forEach(sp=>{const id=sp.getAttribute("id"); names[id]=(sp.querySelector("part-name")||{}).textContent||id;
+    const prog=parseInt((sp.querySelector("midi-instrument > midi-program")||{textContent:"0"}).textContent,10);
+    if(/piano|pno|klavier|keyboard|ピアノ/i.test(names[id])||(prog>=1&&prog<=8)) pianoIds.add(id)});
   let beatsPerMeasure=4, measureStarts=[], measureNums=[];
   // key from the first <key>: major tonic pc from <fifths>; minor keys keep "do" on the relative major (Japanese movable-do custom)
   const kf=doc.querySelector("key > fifths"), km=doc.querySelector("key > mode");
@@ -193,10 +196,12 @@ function parseMusicXML(text){
       merged.push({start:n.start,dur:n.dur,midi:n.midi,step:n.step,lyric:n.lyric,chordLow:false,isChord:n.isChord});
     }
     if(pi===0){measureStarts=mStarts;measureNums=mNums}
-    parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t});
+    parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t,piano:pianoIds.has(p.getAttribute("id"))});
   });
+  if(parts.every(p=>p.piano)) parts.forEach(p=>p.piano=false); // a piano-only file: treat it like any other part
   const end=Math.max(...parts.map(p=>p.end));
-  return {title,parts,beatsPerMeasure,measureStarts,measureNums,end,doPc,doStep,tonicPc,minor};
+  let bassIdx=parts.length-1; while(bassIdx>0&&parts[bassIdx].piano) bassIdx--; // lowest choir part (chords and tuning ignore the piano)
+  return {title,parts,bassIdx,beatsPerMeasure,measureStarts,measureNums,end,doPc,doStep,tonicPc,minor};
 }
 
 // ---------- chord analysis ----------
@@ -239,10 +244,10 @@ function nameChord(midis){
   return {name:PCN[r]+c.sfx+(r!==bassPc?"/"+PCN[bassPc]:""),root:r,q:c.sfx,degOf:pc=>{const i=c.iv.indexOf((pc-r+12)%12);return i<0?null:c.deg[i]}};
 }
 function analyze(song){
-  const pts=new Set(); song.parts.forEach(p=>p.notes.forEach(n=>{pts.add(+n.start.toFixed(6));pts.add(+(n.start+n.dur).toFixed(6))}));
+  const pts=new Set(); song.parts.forEach(p=>!p.piano&&p.notes.forEach(n=>{pts.add(+n.start.toFixed(6));pts.add(+(n.start+n.dur).toFixed(6))}));
   const t=[...pts].sort((a,b)=>a-b); const segs=[];
   for(let i=0;i+1<t.length;i++){ const a=t[i], b=t[i+1], mid=(a+b)/2;
-    const sounding=song.parts.map(p=>p.notes.filter(n=>mid>=n.start&&mid<n.start+n.dur).map(n=>n.midi));
+    const sounding=song.parts.map(p=>p.piano?[]:p.notes.filter(n=>mid>=n.start&&mid<n.start+n.dur).map(n=>n.midi));
     const ch=nameChord(sounding.flat());
     segs.push({start:a,end:b,name:ch?ch.name:null,root:ch?ch.root:null,q:ch?ch.q:null,deg:sounding.map(ms=>ms.length&&ch?ch.degOf(((Math.round(ms[0])%12)+12)%12):null)});
   }
@@ -305,8 +310,8 @@ function setSong(song){
   song.segs=analyze(song);
   S.song=song; computeOffsets(song); const nM=song.measureNums.filter(n=>n>=1).length; $("songTitle").textContent=song.title+"・"+song.parts.length+"パート・"+nM+"小節";
   const sel=$("myPart"); sel.innerHTML="";
-  song.parts.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=p.name;sel.appendChild(o)});
-  S.my=Math.min(load("my",1),song.parts.length-1); sel.value=S.my;
+  song.parts.forEach((p,i)=>{if(p.piano) return; const o=document.createElement("option");o.value=i;o.textContent=p.name;sel.appendChild(o)});
+  S.my=Math.min(load("my",1),song.parts.length-1); if(song.parts[S.my].piano) S.my=song.bassIdx; sel.value=S.my;
   S.mute=song.parts.map(()=>false); S.volTouched=song.parts.map(()=>false); defaultVols();
   const first=song.measureNums.find(n=>n>=1)??song.measureNums[0];
   S.loopFrom=first; S.loopTo=Math.min(first+7,song.measureNums[song.measureNums.length-1]);
@@ -328,7 +333,7 @@ function buildParts(){
     const r=document.createElement("input"); r.type="range"; r.min=0; r.max=1; r.step=0.05; r.value=S.vol[i]; r.id="vol"+i;
     r.setAttribute("aria-label",p.name+"の音量");
     r.oninput=()=>{S.vol[i]=parseFloat(r.value);S.volTouched[i]=true};
-    const lab=document.createElement("span"); lab.className="note"; lab.textContent=isMine?"自分のパート(見本の音)":"伴奏";
+    const lab=document.createElement("span"); lab.className="note"; lab.textContent=isMine?"自分のパート(見本の音)":p.piano?"ピアノ伴奏":"伴奏";
     d.append(b,lab,r); box.appendChild(d);
   });
 }
@@ -399,11 +404,11 @@ async function readyCtx(){
 function resetCtx(){ const hadMic=S.mic; if(hadMic) micOff(); try{ if(ctx&&ctx.state!=="closed") ctx.close().catch(()=>{}); }catch(e){} ctx=null; master=null; voices=[]; ensureCtx(); if(hadMic) micOn(); }
 const hz=m=>440*Math.pow(2,(m-69)/12);
 // just-intonation offset (cents) for a note against the lowest bass note sounding at `beat`
-function bassAt(beat){ const bp=S.song.parts[S.song.parts.length-1]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
+function bassAt(beat){ const bp=S.song.parts[S.song.bassIdx]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
 // reference = the chord's root (R) from the chord analysis; falls back to the bass part's note when no chord name fits
 function rawCents(sg,partIdx,midi,beat){ const pc=((Math.round(midi)%12)+12)%12;
   if(sg&&sg.root!=null){ const iv=(pc-sg.root+12)%12; let o=QT()[sg.q]; if(Array.isArray(o)) o=o[sg.v||0]; return o&&o[iv]!=null?o[iv]:BT()[iv]; }
-  if(partIdx===S.song.parts.length-1) return 0; const b=bassAt(beat); return b==null?0:BT()[((Math.round(midi-b)%12)+12)%12]; }
+  if(partIdx===S.song.bassIdx) return 0; const b=bassAt(beat); return b==null?0:BT()[((Math.round(midi-b)%12)+12)%12]; }
 function heldFix(sg,partIdx,midi){ const fx=sg&&sg.fix&&sg.fix[partIdx]; return fx&&fx.m===Math.round(midi)?fx:null; }
 // cents at `beat` (a gliding held note is followed along its curve, so pitch judging matches what you hear)
 function justCents(partIdx,midi,beat){ const sg=segAt(beat); const fx=heldFix(sg,partIdx,midi);
@@ -432,7 +437,7 @@ function computeOffsets(song){ for(const mode of JMODES){ const keep=CM; CM=mode
 function computeOffsets1(song){ let prev=null, prevT=null;
   for(const [k,sg] of song.segs.entries()){ const mid=(sg.start+sg.end)/2;
     const at=sg.start+1e-6; // the notes sounding right at the chord change
-    const nts=song.parts.map(p=>p.notes.find(n=>at>=n.start&&at<n.start+n.dur)||null);
+    const nts=song.parts.map(p=>p.piano?null:p.notes.find(n=>at>=n.start&&at<n.start+n.dur)||null);
     const snd=nts.map(n=>n?n.midi:null);
     const cont=prev&&prev.end===sg.start;
     const held=nts.map((n,i)=>cont&&!!n&&n.start<sg.start-1e-9&&prevT[i]&&prevT[i].m===n.midi); // tied/sustained across the change (a re-sung repeat is NOT held)
@@ -482,6 +487,20 @@ function voice(midi,t0,dur,gain,segs){
   o1.frequency.setValueAtTime(freqAt(v,segs[0]),t0); o2.frequency.setValueAtTime(freqAt(v,segs[0])*2,t0);
   for(const sg of segs.slice(1)){ o1.frequency.setTargetAtTime(freqAt(v,sg),sg.time,tcOf(sg)); o2.frequency.setTargetAtTime(freqAt(v,sg)*2,sg.time,tcOf(sg)); }
   voices.push(v);
+}
+// piano: a struck, decaying tone (like a real piano it stays in equal temperament and is not retuned)
+function pianoVoice(midi,t0,dur,gain){
+  const f0=hz(midi), decay=Math.max(0.6,3.2-0.035*(midi-36)); // low notes ring longer than high ones
+  const end=t0+Math.min(dur,decay*2)+0.12;
+  const g=ctx.createGain(); g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(gain*1.3,t0+0.004);
+  g.gain.setTargetAtTime(gain*0.45,t0+0.004,0.08); g.gain.setTargetAtTime(0.0001,t0+0.1,decay/3);
+  g.gain.setTargetAtTime(0,end-0.1,0.025); // key released
+  const f=ctx.createBiquadFilter(); f.type="lowpass"; f.Q.value=0.5;
+  f.frequency.setValueAtTime(Math.min(9000,f0*10),t0); f.frequency.setTargetAtTime(Math.min(4000,f0*3),t0+0.01,0.25); // bright hammer, then mellower
+  [[1,1,"triangle"],[2,0.35,"sine"],[3,0.15,"sine"],[4.01,0.08,"sine"]].forEach(([k,a,type])=>{
+    const o=ctx.createOscillator(); o.type=type; o.frequency.value=f0*k; o.detune.value=k===1?0:k*0.6;
+    const og=ctx.createGain(); og.gain.value=a; o.connect(og).connect(f); o.start(t0); o.stop(end+0.05); });
+  f.connect(g).connect(master);
 }
 function click(t0,strong){
   const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=strong?1600:1100;
@@ -541,6 +560,7 @@ function tick(){
         const resume=Math.abs(from-B0)<1e-9&&n.start<from-1e-9&&n.start+n.dur>from+0.05;
         if(resume||(n.start>=from-1e-9&&n.start<segEnd-1e-9)){
           const s=Math.max(0,n.start,resume?from:0), e=Math.min(n.start+n.dur,b);
+          if(p.piano){ if(!resume) pianoVoice(n.midi,T0+(s-B0)*spb(),Math.max(0.08,(e-s)*spb()),0.2*S.vol[i]); continue; } // no re-strike mid-note
           const segBeats=[s,...S.song.segs.map(x=>x.start).filter(x=>x>s+1e-9&&x<e-1e-9)];
           const segs=segBeats.map(bb=>{ const c={},tc={}; for(const md of JMODES){ const a=withMode(md,()=>justAim(i,n.midi,bb)); c[md]=a.cents; tc[md]=a.tc; } return {time:T0+(bb-B0)*spb(),c,tc}; });
           voice(n.midi,T0+(s-B0)*spb(),Math.max(0.08,(e-s)*spb()),0.22*S.vol[i],segs);
@@ -706,7 +726,8 @@ function draw(){
   g2.setTransform(dpr,0,0,dpr,0,0); g2.clearRect(0,0,W,H);
   if(!S.song){g2.fillStyle=css("--muted");g2.font="14px "+css("--font");g2.fillText("MusicXMLを読み込むと、ここに譜面が流れます",16,H/2);return}
   const mine=S.song.parts[S.my];
-  const all=S.song.parts.flatMap(p=>p.notes.map(n=>n.midi)); let lo=Math.min(...all)-2, hi=Math.max(...all)+2;
+  // the pitch range fits the voices; piano notes outside it are left out of the picture
+  const all=S.song.parts.filter(p=>!p.piano).flatMap(p=>p.notes.map(n=>n.midi)); let lo=Math.min(...all)-2, hi=Math.max(...all)+2;
   const pxBeat=Math.max(36,W/10), headX=W*0.3, lyricH=22, top=S.chords?40:18;
   const y=m=>top+(hi-m)/(hi-lo)*(H-lyricH-top-8);
   const xb=b=>headX+(b-S.pos)*pxBeat;
@@ -738,7 +759,9 @@ function draw(){
       prev=d; } };
   // other parts
   S.song.parts.forEach((p,i)=>{ if(i===S.my) return;
-    g2.strokeStyle=css("--other"); g2.lineWidth=3; g2.lineCap="round";
+    g2.strokeStyle=css(p.piano?"--piano":"--other"); g2.lineWidth=p.piano?2:3; g2.lineCap="round";
+    if(p.piano){ g2.globalAlpha=0.6; for(const n of p.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W||n.midi<lo||n.midi>hi) continue;
+      g2.beginPath(); g2.moveTo(x1+2,y(n.midi)); g2.lineTo(x2-2,y(n.midi)); g2.stroke();} g2.globalAlpha=1; return; }
     for(const n of p.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W) continue; 
       g2.beginPath(); g2.moveTo(x1+2,y(n.midi)); g2.lineTo(x2-2,y(n.midi)); g2.stroke();
       degLabel(i,n,x1,x2,y(n.midi)-4,false);}
