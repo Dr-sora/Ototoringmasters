@@ -24,19 +24,23 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
-main{max-width:860px;margin:0 auto;display:grid;gap:12px}
+main{max-width:860px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 h1{font-size:18px;margin:0}
 #songTitle{color:var(--muted);font-size:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;min-width:0}
 #roll{width:100%;height:320px;display:block;border-radius:8px;background:var(--roll);touch-action:pan-y}
-.meter{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
-#noteName{font-size:28px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
+/* Everything that changes while playing sits in a box of fixed size, so nothing below it can move.
+   Long text is cut with "…" instead of wrapping to a new line. */
+.meter{display:grid;grid-template-columns:4.6em minmax(0,1fr) 6.5em;gap:12px;align-items:center;height:44px}
+#noteName{font-size:26px;line-height:44px;height:44px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.fixline{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #centsBar{position:relative;height:14px;border-radius:7px;background:var(--grid)}
 #centsBar .zone{position:absolute;top:0;bottom:0;left:40%;width:20%;background:var(--good);opacity:.25;border-radius:7px}
 #centsBar .mid{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--muted)}
 #needle{position:absolute;top:-5px;width:6px;height:24px;border-radius:3px;background:var(--muted);left:50%;transform:translateX(-50%);transition:left .06s linear}
-#verdict{font-weight:700;min-width:5em;text-align:right}
+#verdict{font-weight:700;text-align:right;font-size:14px;line-height:1.25;height:2.5em;overflow:hidden;display:flex;align-items:center;justify-content:flex-end}
+#score{height:1.5em;line-height:1.5em}
 .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.04em}
 button,select,input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
@@ -57,8 +61,9 @@ input[type=range]{accent-color:var(--accent)}
 #drop{border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted)}
 .hidden{display:none}
 [hidden]{display:none!important}
-.chordnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
-#chordName{font-size:clamp(17px,5vw,22px);line-height:1.2;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.chordnow{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:2px 12px}
+#chordName{font-size:clamp(16px,5vw,22px);line-height:30px;height:30px}
+#chordRole{grid-column:1/-1;height:1.5em;line-height:1.5em}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:var(--bg)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:#fff;box-shadow:none;font-weight:700}
@@ -74,6 +79,12 @@ input[type=range]{accent-color:var(--accent)}
 .wheel li.sel{color:var(--fg);font-weight:700}
 .wheel:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .seg button{white-space:nowrap}
+/* narrow phones: nothing may be wider than the screen (a sideways scroll shakes the whole page) */
+.card{grid-template-columns:minmax(0,1fr)}
+select{max-width:100%;min-width:0}
+.row>label.row{max-width:100%;flex-wrap:nowrap}
+.row>label.row>input[type=range]{min-width:0;flex:1 1 auto}
+@media (max-width:380px){.seg button{padding:8px 7px;font-size:13px} body{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}}
 #solfa[aria-pressed="true"],#chordToggle[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:700}
 </style>
 </head>
@@ -90,11 +101,11 @@ input[type=range]{accent-color:var(--accent)}
       <div id="centsBar"><div class="zone"></div><div class="mid"></div><div id="needle"></div></div>
       <div id="verdict" class="note">マイク停止中</div>
     </div>
-    <div id="score" class="note" aria-live="polite"></div>
-    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName">–</b>
-      <button id="chordToggle" aria-pressed="true" style="margin-left:auto;white-space:nowrap" title="和音名と各パートの度数の表示">和音表示</button>
-      <span id="chordRole" class="note" style="flex-basis:100%"></span></div>
+    <div id="score" class="note fixline" aria-live="polite" title="よく合った=1音の80%以上が枠内、合格=50%以上"></div>
+    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName" class="fixline">–</b>
+      <span id="chordRole" class="note fixline"></span></div>
     <div class="row">
+      <button id="chordToggle" aria-pressed="true" style="white-space:nowrap" title="和音名と各パートの度数の表示">和音表示</button>
       <label class="row" style="gap:6px"><span class="lbl">和音の表記</span><select id="chordFmt"><option value="name">コード名(G7)</option><option value="roman">度数(V7)</option><option value="both">両方</option></select></label>
       <button id="solfa" aria-pressed="false" title="音名を d r m f s l t(移動ド)で表示">移動ド</button>
     </div>
@@ -712,7 +723,7 @@ function isAccompaniment(m,beat,target){
     return p.notes.some(n=>beat>=n.start&&beat<n.start+n.dur&&Math.abs((m-n.midi)*100)<40)});
 }
 function listen(){
-  if(micStream&&micStream.getAudioTracks().every(t=>t.readyState==="ended")){ micOff(); $("verdict").textContent="マイクが止まりました。もう一度オンにしてください"; return; }
+  if(micStream&&micStream.getAudioTracks().every(t=>t.readyState==="ended")){ micOff(); $("verdict").textContent="マイクが止まりました"; return; }
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
   const beat=curBeat();
@@ -721,7 +732,7 @@ function listen(){
   $("noteName").textContent=noteLabel(m);
   const sb=beat-S.lag/1000*S.tempo/60; // the beat the singer is actually on
   const J=S.playing&&sb>=B0-1e-6&&sb>=0?judgeInfo(sb):null; const target=J?J.target:null;
-  if(S.route==="speaker"&&S.playing&&isAccompaniment(m,sb,target)){ $("verdict").style.color="var(--muted)"; $("verdict").textContent="伴奏を拾っています"; return; }
+  if(S.route==="speaker"&&S.playing&&isAccompaniment(m,sb,target)){ $("verdict").style.color="var(--muted)"; $("verdict").textContent="伴奏の音を拾った"; return; }
   let cents=null;
   if(target!=null){ cents=(m-target)*100; while(cents>600)cents-=1200; while(cents<-600)cents+=1200; }
   if(cents==null){ $("verdict").textContent=S.playing?"休み":"再生すると判定"; $("needle").style.left="50%"; $("needle").style.background="var(--muted)"; }
@@ -735,7 +746,7 @@ function listen(){
     $("verdict").textContent=J.onset?"入り":st==="g"?(J.kind==="lock"?"ロック":"OK"):cents>J.hi?"高い +"+Math.round(cents):"低い "+Math.round(cents);
   }
   if(S.playing){ const st=cents==null||!J||J.onset?null:grade(cents,J); S.trace.push({beat:sb,m,st,key:J&&!J.onset?J.n.start:null});
-    const sc=noteScore(); $("score").textContent=sc.n?`判定した音 ${sc.n}・よく合った ${sc.good}・合格 ${sc.pass}(1音の80%以上/50%以上が枠内)`:""; }
+    const sc=noteScore(); $("score").textContent=sc.n?`判定 ${sc.n}音・よく合った ${sc.good}・合格 ${sc.pass}`:""; }
   if(S.trace.length>4000) S.trace.splice(0,1000);
 }
 
@@ -805,7 +816,7 @@ function draw(){
   // current chord readout
   const cur=segAt(Math.max(0,S.pos)); const nm=cur&&cur.name?chordText(cur):"–"; const d=cur?cur.deg[S.my]:null;
   const role=d?S.song.parts[S.my].name+" は "+(DEG_JA[d]||d):(cur&&cur.name?S.song.parts[S.my].name+" は休みか経過音":"");
-  if($("chordName").textContent!==nm) $("chordName").textContent=nm; if($("chordRole").textContent!==role) $("chordRole").textContent=role;
+  if($("chordName").textContent!==nm){ $("chordName").textContent=nm; $("chordName").title=nm; } if($("chordRole").textContent!==role) $("chordRole").textContent=role;
   // playhead
   g2.strokeStyle=css("--fg"); g2.lineWidth=2; g2.beginPath(); g2.moveTo(headX,0); g2.lineTo(headX,H-lyricH); g2.stroke();
 }
