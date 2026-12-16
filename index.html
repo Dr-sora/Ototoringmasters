@@ -112,8 +112,13 @@ input[type=range]{accent-color:var(--accent)}
     <div class="row">
       <label class="row" style="gap:6px"><span class="lbl">音を聞く機器</span>
         <select id="route"><option value="wired">有線イヤホン・ヘッドホン</option><option value="bt">ワイヤレスイヤホン(AirPodsなど)</option><option value="speaker">スマホ・PCのスピーカー</option></select></label>
-      <label class="row" style="gap:6px"><span class="lbl">音のずれ補正</span><input id="lag" type="range" min="0" max="500" step="10" value="0"><span id="lagVal">0ms</span></label>
+      <label class="row" style="gap:6px"><span class="lbl">判定のずれ補正</span><input id="lag" type="range" min="0" max="500" step="10" value="0"><span id="lagVal">0ms</span></label>
     </div>
+    <div class="row">
+      <label class="row" style="gap:6px"><span class="lbl">画面を音に合わせる</span><input id="vlag" type="range" min="0" max="500" step="10" value="0"><span id="vlagVal">0ms</span></label>
+      <button id="syncTest" aria-pressed="false">合わせ方テスト</button><span id="syncDot" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:var(--grid)"></span>
+    </div>
+    <p id="syncNote" class="note" style="margin:0;display:none">「カッ」という音と丸が光るタイミングがそろうまで、「画面を音に合わせる」のつまみを動かしてください。音より丸が先に光るなら右へ。</p>
     <p id="routeNote" class="note" style="margin:0"></p>
     <div class="row">
       <label class="row" style="gap:6px"><span class="lbl">自分のパート</span><select id="myPart"></select></label>
@@ -374,16 +379,32 @@ $("play").onclick=()=>{S.playing?stop():start()};
 $("mic").onclick=()=>{S.mic?micOff():micOn()};
 // what you listen through changes the delay and whether the mic hears the accompaniment
 const ROUTE_NOTE={wired:"伴奏をどこから聞いているかを選びます。有線イヤホンが一番正確です。",
-  bt:"ワイヤレスイヤホン(Bluetooth)は音が0.2〜0.3秒ほど遅れて届くため、判定をその分ずらしています。合わない場合は「音のずれ補正」を調整してください。",
+  bt:"ワイヤレスイヤホン(Bluetooth)は音が0.2〜0.3秒ほど遅れて届くため、画面のスクロールと判定をその分ずらしています。画面と音がずれる場合は「合わせ方テスト」で「画面を音に合わせる」を、判定がずれる場合は「判定のずれ補正」を調整してください。",
   speaker:"スピーカーで鳴らすときは、マイクが伴奏を拾わないようにエコー除去を使います。自分のパートの見本の音は自動でオフにし、伴奏と同じ高さの音は判定から外します。伴奏の音量は小さめがおすすめです。"};
 function setRoute(r,keepLag){
   S.route=r; store("route",r); $("routeNote").textContent=ROUTE_NOTE[r];
-  if(!keepLag){S.lag=r==="bt"?250:r==="speaker"?60:0; $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; store("lag",S.lag)}
+  if(!keepLag){S.lag=r==="bt"?250:r==="speaker"?60:0; $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; store("lag",S.lag);
+    setVlag(r==="bt"?200:0)}
   if(r==="speaker"&&S.guideMine){S.guideMine=false; if(S.song) buildParts()}
   if(S.mic){micOff();micOn()}
 }
 $("route").onchange=e=>setRoute(e.target.value,false);
 $("lag").oninput=e=>{S.lag=parseInt(e.target.value,10);$("lagVal").textContent=S.lag+"ms";store("lag",S.lag)};
+// how late the sound reaches the ears (Bluetooth earphones ~0.2 s): the score scrolls that much later so it lines up with what you hear
+function setVlag(v){ S.vlag=v; $("vlag").value=v; $("vlagVal").textContent=v+"ms"; store("vlag",v); }
+$("vlag").oninput=e=>setVlag(parseInt(e.target.value,10));
+// timing test: a click every 0.75 s and a dot that lights at the moment the (delayed) click should be heard
+let syncTimer=null, syncClicks=[];
+async function syncStart(){ if(S.playing) stop(); if(ctx&&ctx.state!=="running") resetCtx(); await readyCtx();
+  $("syncTest").setAttribute("aria-pressed","true"); $("syncTest").textContent="テストを止める"; $("syncNote").style.display="";
+  let next=ctx.currentTime+0.3; syncClicks=[];
+  syncTimer=setInterval(()=>{ while(next<ctx.currentTime+0.3){ click(next,true); syncClicks.push(next); next+=0.75; } },50);
+  const loop=()=>{ if(!syncTimer) return; const t=ctx.currentTime-S.vlag/1000;
+    const lit=syncClicks.some(c=>t>=c&&t<c+0.12); $("syncDot").style.background=lit?"var(--accent)":"var(--grid)";
+    syncClicks=syncClicks.filter(c=>c>t-1); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); }
+function syncStop(){ clearInterval(syncTimer); syncTimer=null; $("syncTest").setAttribute("aria-pressed","false"); $("syncTest").textContent="合わせ方テスト"; $("syncNote").style.display="none"; $("syncDot").style.background="var(--grid)"; }
+$("syncTest").onclick=()=>{ syncTimer?syncStop():syncStart(); };
 
 // ---------- audio ----------
 let ctx=null, master=null, sched=null;
@@ -512,7 +533,7 @@ let T0=0,B0=0,scheduledUntil=0,prevT0=0,prevB0=0,switchAt=0,pendingClear=false;
 const spb=()=>60/S.tempo;
 let starting=false;
 async function start(){
-  if(!S.song||starting) return; starting=true;
+  if(!S.song||starting) return; if(syncTimer) syncStop(); starting=true;
   if(ctx&&ctx.state!=="running") resetCtx(); // rebuild right here, inside the tap, where iOS allows audio to start
   try{ await readyCtx(); } finally { starting=false; }
   if(S.playing) return;
@@ -575,11 +596,12 @@ function tick(){
     }
   }
 }
-function curBeat(){ if(!S.playing) return S.pos; const t=ctx.currentTime; if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
+// beat being heard right now (audio clock); viewBeat = the same, delayed by the earphone lag, for the screen
+function curBeat(lagS){ if(!S.playing) return S.pos; const t=ctx.currentTime-(lagS||0); if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
 function frame(){
   if(!S.playing) return;
   if(!clockAlive()){ stop(); resetCtx(); start(); return; }
-  const b=curBeat(); const [,end]=playRange();
+  const b=curBeat((S.vlag||0)/1000); const [,end]=playRange();
   if(!S.loop&&b>=end){S.pos=end;stop();return}
   S.pos=Math.max(b,B0-(S.countIn?S.song.beatsPerMeasure:0));
   draw(); requestAnimationFrame(frame);
@@ -843,7 +865,7 @@ $("libDel").onclick=async()=>{ const k=$("libSel").value; if(!k||!confirm("「"+
 $("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true)); e.target.value=""};
 $("drop").addEventListener("dragover",e=>e.preventDefault());
 $("drop").addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.text().then(t=>loadText(t,true))});
-{const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms";}
+{const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; setVlag(load("vlag",r==="bt"?200:0));}
 S.chordFmt=load("chordFmt","name"); $("chordFmt").value=S.chordFmt; S.solfa=load("solfa",false); $("solfa").setAttribute("aria-pressed",String(S.solfa));
 S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords));
 const emb=$("embedded").textContent.trim();
