@@ -9,34 +9,38 @@
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --fg:#1b1f27; --muted:#5d6675; --line:#dde1e8;
   --accent:#2f6bd8; --good:#1f9d55; --warn:#d38b00; --bad:#d23c3c;
-  --roll:#ffffff; --grid:#e8ebf0; --other:#b8c0cc;
+  --roll:#ffffff; --grid:#e8ebf0; --other:#b8c0cc; --piano:#c9a46a;
   --font:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
   --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
-  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}}
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; --piano:#8a7046; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12151b; --panel:#1a1e26; --fg:#e8ebf1; --muted:#9aa3b2; --line:#2c323d;
   --accent:#6b9cff; --good:#3ccf7e; --warn:#f0b43c; --bad:#ff6b6b;
-  --roll:#161a21; --grid:#262c36; --other:#4a5363; color-scheme:dark}
+  --roll:#161a21; --grid:#262c36; --other:#4a5363; --piano:#8a7046; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 32px}
-main{max-width:860px;margin:0 auto;display:grid;gap:12px}
+main{max-width:860px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 h1{font-size:18px;margin:0}
 #songTitle{color:var(--muted);font-size:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;min-width:0}
 #roll{width:100%;height:320px;display:block;border-radius:8px;background:var(--roll);touch-action:pan-y}
-.meter{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
-#noteName{font-size:28px;font-weight:700;min-width:3.2em;font-variant-numeric:tabular-nums}
+/* Everything that changes while playing sits in a box of fixed size, so nothing below it can move.
+   Long text is cut with "…" instead of wrapping to a new line. */
+.meter{display:grid;grid-template-columns:4.6em minmax(0,1fr) 6.5em;gap:12px;align-items:center;height:44px}
+#noteName{font-size:26px;line-height:44px;height:44px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.fixline{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #centsBar{position:relative;height:14px;border-radius:7px;background:var(--grid)}
 #centsBar .zone{position:absolute;top:0;bottom:0;left:40%;width:20%;background:var(--good);opacity:.25;border-radius:7px}
 #centsBar .mid{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--muted)}
 #needle{position:absolute;top:-5px;width:6px;height:24px;border-radius:3px;background:var(--muted);left:50%;transform:translateX(-50%);transition:left .06s linear}
-#verdict{font-weight:700;min-width:5em;text-align:right}
+#verdict{font-weight:700;text-align:right;font-size:14px;line-height:1.25;height:2.5em;overflow:hidden;display:flex;align-items:center;justify-content:flex-end}
+#score{height:1.5em;line-height:1.5em}
 .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.04em}
 button,select,input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
@@ -52,11 +56,14 @@ input[type=range]{accent-color:var(--accent)}
 .part input[type=range]{width:100%}
 .part button{justify-self:start}
 .note{font-size:13px;color:var(--muted)}
+#lib{display:flex;gap:8px;align-items:center;margin:-4px 0 12px}
+#lib select{flex:1;min-width:0}
 #drop{border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted)}
 .hidden{display:none}
 [hidden]{display:none!important}
-.chordnow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
-#chordName{font-size:clamp(17px,5vw,22px);line-height:1.2;flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.chordnow{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:2px 12px}
+#chordName{font-size:clamp(16px,5vw,22px);line-height:30px;height:30px}
+#chordRole{grid-column:1/-1;height:1.5em;line-height:1.5em}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:var(--bg)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:#fff;box-shadow:none;font-weight:700}
@@ -72,12 +79,20 @@ input[type=range]{accent-color:var(--accent)}
 .wheel li.sel{color:var(--fg);font-weight:700}
 .wheel:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .seg button{white-space:nowrap}
+/* narrow phones: nothing may be wider than the screen (a sideways scroll shakes the whole page) */
+.card{grid-template-columns:minmax(0,1fr)}
+select{max-width:100%;min-width:0}
+.row>label.row{max-width:100%;flex-wrap:nowrap}
+.row>label.row>input[type=range]{min-width:0;flex:1 1 auto}
+@media (max-width:380px){.seg button{padding:8px 7px;font-size:13px} body{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}}
 #solfa[aria-pressed="true"],#chordToggle[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:700}
 </style>
 </head>
 <body>
 <main>
   <header><h1>カルテット1人練習</h1><span id="songTitle">曲を読み込んでください</span></header>
+  <div id="lib"><span class="lbl" style="white-space:nowrap">保存した曲</span><select id="libSel" aria-label="保存した曲"><option value="">(まだありません)</option></select>
+    <button id="libDel" title="選んだ曲をこの端末から消す">削除</button></div>
 
   <section class="card">
     <canvas id="roll" aria-label="ピアノロール形式の譜面と音程の軌跡"></canvas>
@@ -86,11 +101,11 @@ input[type=range]{accent-color:var(--accent)}
       <div id="centsBar"><div class="zone"></div><div class="mid"></div><div id="needle"></div></div>
       <div id="verdict" class="note">マイク停止中</div>
     </div>
-    <div id="score" class="note" aria-live="polite"></div>
-    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName">–</b>
-      <button id="chordToggle" aria-pressed="true" style="margin-left:auto;white-space:nowrap" title="和音名と各パートの度数の表示">和音表示</button>
-      <span id="chordRole" class="note" style="flex-basis:100%"></span></div>
+    <div id="score" class="note fixline" aria-live="polite" title="よく合った=1音の80%以上が枠内、合格=50%以上"></div>
+    <div class="chordnow"><span class="lbl">いまの和音</span><b id="chordName" class="fixline">–</b>
+      <span id="chordRole" class="note fixline"></span></div>
     <div class="row">
+      <button id="chordToggle" aria-pressed="true" style="white-space:nowrap" title="和音名と各パートの度数の表示">和音表示</button>
       <label class="row" style="gap:6px"><span class="lbl">和音の表記</span><select id="chordFmt"><option value="name">コード名(G7)</option><option value="roman">度数(V7)</option><option value="both">両方</option></select></label>
       <button id="solfa" aria-pressed="false" title="音名を d r m f s l t(移動ド)で表示">移動ド</button>
     </div>
@@ -108,8 +123,13 @@ input[type=range]{accent-color:var(--accent)}
     <div class="row">
       <label class="row" style="gap:6px"><span class="lbl">音を聞く機器</span>
         <select id="route"><option value="wired">有線イヤホン・ヘッドホン</option><option value="bt">ワイヤレスイヤホン(AirPodsなど)</option><option value="speaker">スマホ・PCのスピーカー</option></select></label>
-      <label class="row" style="gap:6px"><span class="lbl">音のずれ補正</span><input id="lag" type="range" min="0" max="500" step="10" value="0"><span id="lagVal">0ms</span></label>
+      <label class="row" style="gap:6px"><span class="lbl">判定のずれ補正</span><input id="lag" type="range" min="0" max="500" step="10" value="0"><span id="lagVal">0ms</span></label>
     </div>
+    <div class="row">
+      <label class="row" style="gap:6px"><span class="lbl">画面を音に合わせる</span><input id="vlag" type="range" min="0" max="500" step="10" value="0"><span id="vlagVal">0ms</span></label>
+      <button id="syncTest" aria-pressed="false">合わせ方テスト</button><span id="syncDot" aria-hidden="true" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:var(--grid)"></span>
+    </div>
+    <p id="syncNote" class="note" style="margin:0;display:none">「カッ」という音と丸が光るタイミングがそろうまで、「画面を音に合わせる」のつまみを動かしてください。音より丸が先に光るなら右へ。</p>
     <p id="routeNote" class="note" style="margin:0"></p>
     <div class="row">
       <label class="row" style="gap:6px"><span class="lbl">自分のパート</span><select id="myPart"></select></label>
@@ -134,7 +154,7 @@ input[type=range]{accent-color:var(--accent)}
   </section>
 
   <section class="card">
-    <div id="drop">MusicXMLファイル(.musicxml / .xml)を選ぶか、ここにドロップ。一度読み込んだ曲は、次回から自動で開きます。<br><input id="file" type="file" accept=".musicxml,.xml,application/xml,text/xml"></div>
+    <div id="drop">MusicXMLファイル(.musicxml / .xml)を選ぶか、ここにドロップ。読み込んだ曲はこの端末に保存され、上の「保存した曲」からいつでも選べます。<br><input id="file" type="file" accept=".musicxml,.xml,application/xml,text/xml"></div>
   </section>
 </main>
 
@@ -148,7 +168,10 @@ function parseMusicXML(text){
   if(doc.querySelector("parsererror")) throw new Error("MusicXMLとして読めませんでした");
   const title=(doc.querySelector("work-title")||doc.querySelector("movement-title")||{}).textContent||"無題";
   const names={};
-  doc.querySelectorAll("score-part").forEach(sp=>{names[sp.getAttribute("id")]=(sp.querySelector("part-name")||{}).textContent||sp.getAttribute("id")});
+  const pianoIds=new Set(); // piano/keyboard parts: by name, or by General MIDI program 1-8 (pianos)
+  doc.querySelectorAll("score-part").forEach(sp=>{const id=sp.getAttribute("id"); names[id]=(sp.querySelector("part-name")||{}).textContent||id;
+    const prog=parseInt((sp.querySelector("midi-instrument > midi-program")||{textContent:"0"}).textContent,10);
+    if(/piano|pno|klavier|keyboard|ピアノ/i.test(names[id])||(prog>=1&&prog<=8)) pianoIds.add(id)});
   let beatsPerMeasure=4, measureStarts=[], measureNums=[];
   // key from the first <key>: major tonic pc from <fifths>; minor keys keep "do" on the relative major (Japanese movable-do custom)
   const kf=doc.querySelector("key > fifths"), km=doc.querySelector("key > mode");
@@ -189,10 +212,12 @@ function parseMusicXML(text){
       merged.push({start:n.start,dur:n.dur,midi:n.midi,step:n.step,lyric:n.lyric,chordLow:false,isChord:n.isChord});
     }
     if(pi===0){measureStarts=mStarts;measureNums=mNums}
-    parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t});
+    parts.push({id:p.getAttribute("id"),name:names[p.getAttribute("id")]||("Part "+(pi+1)),notes:merged,end:t,piano:pianoIds.has(p.getAttribute("id"))});
   });
+  if(parts.every(p=>p.piano)) parts.forEach(p=>p.piano=false); // a piano-only file: treat it like any other part
   const end=Math.max(...parts.map(p=>p.end));
-  return {title,parts,beatsPerMeasure,measureStarts,measureNums,end,doPc,doStep,tonicPc,minor};
+  let bassIdx=parts.length-1; while(bassIdx>0&&parts[bassIdx].piano) bassIdx--; // lowest choir part (chords and tuning ignore the piano)
+  return {title,parts,bassIdx,beatsPerMeasure,measureStarts,measureNums,end,doPc,doStep,tonicPc,minor};
 }
 
 // ---------- chord analysis ----------
@@ -235,10 +260,10 @@ function nameChord(midis){
   return {name:PCN[r]+c.sfx+(r!==bassPc?"/"+PCN[bassPc]:""),root:r,q:c.sfx,degOf:pc=>{const i=c.iv.indexOf((pc-r+12)%12);return i<0?null:c.deg[i]}};
 }
 function analyze(song){
-  const pts=new Set(); song.parts.forEach(p=>p.notes.forEach(n=>{pts.add(+n.start.toFixed(6));pts.add(+(n.start+n.dur).toFixed(6))}));
+  const pts=new Set(); song.parts.forEach(p=>!p.piano&&p.notes.forEach(n=>{pts.add(+n.start.toFixed(6));pts.add(+(n.start+n.dur).toFixed(6))}));
   const t=[...pts].sort((a,b)=>a-b); const segs=[];
   for(let i=0;i+1<t.length;i++){ const a=t[i], b=t[i+1], mid=(a+b)/2;
-    const sounding=song.parts.map(p=>p.notes.filter(n=>mid>=n.start&&mid<n.start+n.dur).map(n=>n.midi));
+    const sounding=song.parts.map(p=>p.piano?[]:p.notes.filter(n=>mid>=n.start&&mid<n.start+n.dur).map(n=>n.midi));
     const ch=nameChord(sounding.flat());
     segs.push({start:a,end:b,name:ch?ch.name:null,root:ch?ch.root:null,q:ch?ch.q:null,deg:sounding.map(ms=>ms.length&&ch?ch.degOf(((Math.round(ms[0])%12)+12)%12):null)});
   }
@@ -301,8 +326,8 @@ function setSong(song){
   song.segs=analyze(song);
   S.song=song; computeOffsets(song); const nM=song.measureNums.filter(n=>n>=1).length; $("songTitle").textContent=song.title+"・"+song.parts.length+"パート・"+nM+"小節";
   const sel=$("myPart"); sel.innerHTML="";
-  song.parts.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=p.name;sel.appendChild(o)});
-  S.my=Math.min(load("my",1),song.parts.length-1); sel.value=S.my;
+  song.parts.forEach((p,i)=>{if(p.piano) return; const o=document.createElement("option");o.value=i;o.textContent=p.name;sel.appendChild(o)});
+  S.my=Math.min(load("my",1),song.parts.length-1); if(song.parts[S.my].piano) S.my=song.bassIdx; sel.value=S.my;
   S.mute=song.parts.map(()=>false); S.volTouched=song.parts.map(()=>false); defaultVols();
   const first=song.measureNums.find(n=>n>=1)??song.measureNums[0];
   S.loopFrom=first; S.loopTo=Math.min(first+7,song.measureNums[song.measureNums.length-1]);
@@ -324,7 +349,7 @@ function buildParts(){
     const r=document.createElement("input"); r.type="range"; r.min=0; r.max=1; r.step=0.05; r.value=S.vol[i]; r.id="vol"+i;
     r.setAttribute("aria-label",p.name+"の音量");
     r.oninput=()=>{S.vol[i]=parseFloat(r.value);S.volTouched[i]=true};
-    const lab=document.createElement("span"); lab.className="note"; lab.textContent=isMine?"自分のパート(見本の音)":"伴奏";
+    const lab=document.createElement("span"); lab.className="note"; lab.textContent=isMine?"自分のパート(見本の音)":p.piano?"ピアノ伴奏":"伴奏";
     d.append(b,lab,r); box.appendChild(d);
   });
 }
@@ -365,16 +390,32 @@ $("play").onclick=()=>{S.playing?stop():start()};
 $("mic").onclick=()=>{S.mic?micOff():micOn()};
 // what you listen through changes the delay and whether the mic hears the accompaniment
 const ROUTE_NOTE={wired:"伴奏をどこから聞いているかを選びます。有線イヤホンが一番正確です。",
-  bt:"ワイヤレスイヤホン(Bluetooth)は音が0.2〜0.3秒ほど遅れて届くため、判定をその分ずらしています。合わない場合は「音のずれ補正」を調整してください。",
+  bt:"ワイヤレスイヤホン(Bluetooth)は音が0.2〜0.3秒ほど遅れて届くため、画面のスクロールと判定をその分ずらしています。画面と音がずれる場合は「合わせ方テスト」で「画面を音に合わせる」を、判定がずれる場合は「判定のずれ補正」を調整してください。",
   speaker:"スピーカーで鳴らすときは、マイクが伴奏を拾わないようにエコー除去を使います。自分のパートの見本の音は自動でオフにし、伴奏と同じ高さの音は判定から外します。伴奏の音量は小さめがおすすめです。"};
 function setRoute(r,keepLag){
   S.route=r; store("route",r); $("routeNote").textContent=ROUTE_NOTE[r];
-  if(!keepLag){S.lag=r==="bt"?250:r==="speaker"?60:0; $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; store("lag",S.lag)}
+  if(!keepLag){S.lag=r==="bt"?250:r==="speaker"?60:0; $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; store("lag",S.lag);
+    setVlag(r==="bt"?200:0)}
   if(r==="speaker"&&S.guideMine){S.guideMine=false; if(S.song) buildParts()}
   if(S.mic){micOff();micOn()}
 }
 $("route").onchange=e=>setRoute(e.target.value,false);
 $("lag").oninput=e=>{S.lag=parseInt(e.target.value,10);$("lagVal").textContent=S.lag+"ms";store("lag",S.lag)};
+// how late the sound reaches the ears (Bluetooth earphones ~0.2 s): the score scrolls that much later so it lines up with what you hear
+function setVlag(v){ S.vlag=v; $("vlag").value=v; $("vlagVal").textContent=v+"ms"; store("vlag",v); }
+$("vlag").oninput=e=>setVlag(parseInt(e.target.value,10));
+// timing test: a click every 0.75 s and a dot that lights at the moment the (delayed) click should be heard
+let syncTimer=null, syncClicks=[];
+async function syncStart(){ if(S.playing) stop(); if(ctx&&ctx.state!=="running") resetCtx(); await readyCtx();
+  $("syncTest").setAttribute("aria-pressed","true"); $("syncTest").textContent="テストを止める"; $("syncNote").style.display="";
+  let next=ctx.currentTime+0.3; syncClicks=[];
+  syncTimer=setInterval(()=>{ while(next<ctx.currentTime+0.3){ click(next,true); syncClicks.push(next); next+=0.75; } },50);
+  const loop=()=>{ if(!syncTimer) return; const t=ctx.currentTime-S.vlag/1000;
+    const lit=syncClicks.some(c=>t>=c&&t<c+0.12); $("syncDot").style.background=lit?"var(--accent)":"var(--grid)";
+    syncClicks=syncClicks.filter(c=>c>t-1); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); }
+function syncStop(){ clearInterval(syncTimer); syncTimer=null; $("syncTest").setAttribute("aria-pressed","false"); $("syncTest").textContent="合わせ方テスト"; $("syncNote").style.display="none"; $("syncDot").style.background="var(--grid)"; }
+$("syncTest").onclick=()=>{ syncTimer?syncStop():syncStart(); };
 
 // ---------- audio ----------
 let ctx=null, master=null, sched=null;
@@ -395,11 +436,11 @@ async function readyCtx(){
 function resetCtx(){ const hadMic=S.mic; if(hadMic) micOff(); try{ if(ctx&&ctx.state!=="closed") ctx.close().catch(()=>{}); }catch(e){} ctx=null; master=null; voices=[]; ensureCtx(); if(hadMic) micOn(); }
 const hz=m=>440*Math.pow(2,(m-69)/12);
 // just-intonation offset (cents) for a note against the lowest bass note sounding at `beat`
-function bassAt(beat){ const bp=S.song.parts[S.song.parts.length-1]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
+function bassAt(beat){ const bp=S.song.parts[S.song.bassIdx]; let lo=null; for(const x of bp.notes){ if(beat>=x.start-1e-9&&beat<x.start+x.dur-1e-9&&(lo==null||x.midi<lo)) lo=x.midi } return lo; }
 // reference = the chord's root (R) from the chord analysis; falls back to the bass part's note when no chord name fits
 function rawCents(sg,partIdx,midi,beat){ const pc=((Math.round(midi)%12)+12)%12;
   if(sg&&sg.root!=null){ const iv=(pc-sg.root+12)%12; let o=QT()[sg.q]; if(Array.isArray(o)) o=o[sg.v||0]; return o&&o[iv]!=null?o[iv]:BT()[iv]; }
-  if(partIdx===S.song.parts.length-1) return 0; const b=bassAt(beat); return b==null?0:BT()[((Math.round(midi-b)%12)+12)%12]; }
+  if(partIdx===S.song.bassIdx) return 0; const b=bassAt(beat); return b==null?0:BT()[((Math.round(midi-b)%12)+12)%12]; }
 function heldFix(sg,partIdx,midi){ const fx=sg&&sg.fix&&sg.fix[partIdx]; return fx&&fx.m===Math.round(midi)?fx:null; }
 // cents at `beat` (a gliding held note is followed along its curve, so pitch judging matches what you hear)
 function justCents(partIdx,midi,beat){ const sg=segAt(beat); const fx=heldFix(sg,partIdx,midi);
@@ -428,7 +469,7 @@ function computeOffsets(song){ for(const mode of JMODES){ const keep=CM; CM=mode
 function computeOffsets1(song){ let prev=null, prevT=null;
   for(const [k,sg] of song.segs.entries()){ const mid=(sg.start+sg.end)/2;
     const at=sg.start+1e-6; // the notes sounding right at the chord change
-    const nts=song.parts.map(p=>p.notes.find(n=>at>=n.start&&at<n.start+n.dur)||null);
+    const nts=song.parts.map(p=>p.piano?null:p.notes.find(n=>at>=n.start&&at<n.start+n.dur)||null);
     const snd=nts.map(n=>n?n.midi:null);
     const cont=prev&&prev.end===sg.start;
     const held=nts.map((n,i)=>cont&&!!n&&n.start<sg.start-1e-9&&prevT[i]&&prevT[i].m===n.midi); // tied/sustained across the change (a re-sung repeat is NOT held)
@@ -479,6 +520,20 @@ function voice(midi,t0,dur,gain,segs){
   for(const sg of segs.slice(1)){ o1.frequency.setTargetAtTime(freqAt(v,sg),sg.time,tcOf(sg)); o2.frequency.setTargetAtTime(freqAt(v,sg)*2,sg.time,tcOf(sg)); }
   voices.push(v);
 }
+// piano: a struck, decaying tone (like a real piano it stays in equal temperament and is not retuned)
+function pianoVoice(midi,t0,dur,gain){
+  const f0=hz(midi), decay=Math.max(0.6,3.2-0.035*(midi-36)); // low notes ring longer than high ones
+  const end=t0+Math.min(dur,decay*2)+0.12;
+  const g=ctx.createGain(); g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(gain*1.3,t0+0.004);
+  g.gain.setTargetAtTime(gain*0.45,t0+0.004,0.08); g.gain.setTargetAtTime(0.0001,t0+0.1,decay/3);
+  g.gain.setTargetAtTime(0,end-0.1,0.025); // key released
+  const f=ctx.createBiquadFilter(); f.type="lowpass"; f.Q.value=0.5;
+  f.frequency.setValueAtTime(Math.min(9000,f0*10),t0); f.frequency.setTargetAtTime(Math.min(4000,f0*3),t0+0.01,0.25); // bright hammer, then mellower
+  [[1,1,"triangle"],[2,0.35,"sine"],[3,0.15,"sine"],[4.01,0.08,"sine"]].forEach(([k,a,type])=>{
+    const o=ctx.createOscillator(); o.type=type; o.frequency.value=f0*k; o.detune.value=k===1?0:k*0.6;
+    const og=ctx.createGain(); og.gain.value=a; o.connect(og).connect(f); o.start(t0); o.stop(end+0.05); });
+  f.connect(g).connect(master);
+}
 function click(t0,strong){
   const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.value=strong?1600:1100;
   g.gain.setValueAtTime(0.25,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.05);
@@ -489,7 +544,7 @@ let T0=0,B0=0,scheduledUntil=0,prevT0=0,prevB0=0,switchAt=0,pendingClear=false;
 const spb=()=>60/S.tempo;
 let starting=false;
 async function start(){
-  if(!S.song||starting) return; starting=true;
+  if(!S.song||starting) return; if(syncTimer) syncStop(); starting=true;
   if(ctx&&ctx.state!=="running") resetCtx(); // rebuild right here, inside the tap, where iOS allows audio to start
   try{ await readyCtx(); } finally { starting=false; }
   if(S.playing) return;
@@ -537,6 +592,7 @@ function tick(){
         const resume=Math.abs(from-B0)<1e-9&&n.start<from-1e-9&&n.start+n.dur>from+0.05;
         if(resume||(n.start>=from-1e-9&&n.start<segEnd-1e-9)){
           const s=Math.max(0,n.start,resume?from:0), e=Math.min(n.start+n.dur,b);
+          if(p.piano){ if(!resume) pianoVoice(n.midi,T0+(s-B0)*spb(),Math.max(0.08,(e-s)*spb()),0.2*S.vol[i]); continue; } // no re-strike mid-note
           const segBeats=[s,...S.song.segs.map(x=>x.start).filter(x=>x>s+1e-9&&x<e-1e-9)];
           const segs=segBeats.map(bb=>{ const c={},tc={}; for(const md of JMODES){ const a=withMode(md,()=>justAim(i,n.midi,bb)); c[md]=a.cents; tc[md]=a.tc; } return {time:T0+(bb-B0)*spb(),c,tc}; });
           voice(n.midi,T0+(s-B0)*spb(),Math.max(0.08,(e-s)*spb()),0.22*S.vol[i],segs);
@@ -551,11 +607,12 @@ function tick(){
     }
   }
 }
-function curBeat(){ if(!S.playing) return S.pos; const t=ctx.currentTime; if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
+// beat being heard right now (audio clock); viewBeat = the same, delayed by the earphone lag, for the screen
+function curBeat(lagS){ if(!S.playing) return S.pos; const t=ctx.currentTime-(lagS||0); if(t<switchAt) return prevB0+(t-prevT0)/spb(); if(pendingClear&&t>=switchAt){S.trace=[];pendingClear=false} return B0+(t-T0)/spb(); }
 function frame(){
   if(!S.playing) return;
   if(!clockAlive()){ stop(); resetCtx(); start(); return; }
-  const b=curBeat(); const [,end]=playRange();
+  const b=curBeat((S.vlag||0)/1000); const [,end]=playRange();
   if(!S.loop&&b>=end){S.pos=end;stop();return}
   S.pos=Math.max(b,B0-(S.countIn?S.song.beatsPerMeasure:0));
   draw(); requestAnimationFrame(frame);
@@ -666,7 +723,7 @@ function isAccompaniment(m,beat,target){
     return p.notes.some(n=>beat>=n.start&&beat<n.start+n.dur&&Math.abs((m-n.midi)*100)<40)});
 }
 function listen(){
-  if(micStream&&micStream.getAudioTracks().every(t=>t.readyState==="ended")){ micOff(); $("verdict").textContent="マイクが止まりました。もう一度オンにしてください"; return; }
+  if(micStream&&micStream.getAudioTracks().every(t=>t.readyState==="ended")){ micOff(); $("verdict").textContent="マイクが止まりました"; return; }
   analyser.getFloatTimeDomainData(buf);
   const f=detect(buf,ctx.sampleRate);
   const beat=curBeat();
@@ -675,7 +732,7 @@ function listen(){
   $("noteName").textContent=noteLabel(m);
   const sb=beat-S.lag/1000*S.tempo/60; // the beat the singer is actually on
   const J=S.playing&&sb>=B0-1e-6&&sb>=0?judgeInfo(sb):null; const target=J?J.target:null;
-  if(S.route==="speaker"&&S.playing&&isAccompaniment(m,sb,target)){ $("verdict").style.color="var(--muted)"; $("verdict").textContent="伴奏を拾っています"; return; }
+  if(S.route==="speaker"&&S.playing&&isAccompaniment(m,sb,target)){ $("verdict").style.color="var(--muted)"; $("verdict").textContent="伴奏の音を拾った"; return; }
   let cents=null;
   if(target!=null){ cents=(m-target)*100; while(cents>600)cents-=1200; while(cents<-600)cents+=1200; }
   if(cents==null){ $("verdict").textContent=S.playing?"休み":"再生すると判定"; $("needle").style.left="50%"; $("needle").style.background="var(--muted)"; }
@@ -689,7 +746,7 @@ function listen(){
     $("verdict").textContent=J.onset?"入り":st==="g"?(J.kind==="lock"?"ロック":"OK"):cents>J.hi?"高い +"+Math.round(cents):"低い "+Math.round(cents);
   }
   if(S.playing){ const st=cents==null||!J||J.onset?null:grade(cents,J); S.trace.push({beat:sb,m,st,key:J&&!J.onset?J.n.start:null});
-    const sc=noteScore(); $("score").textContent=sc.n?`判定した音 ${sc.n}・よく合った ${sc.good}・合格 ${sc.pass}(1音の80%以上/50%以上が枠内)`:""; }
+    const sc=noteScore(); $("score").textContent=sc.n?`判定 ${sc.n}音・よく合った ${sc.good}・合格 ${sc.pass}`:""; }
   if(S.trace.length>4000) S.trace.splice(0,1000);
 }
 
@@ -702,7 +759,8 @@ function draw(){
   g2.setTransform(dpr,0,0,dpr,0,0); g2.clearRect(0,0,W,H);
   if(!S.song){g2.fillStyle=css("--muted");g2.font="14px "+css("--font");g2.fillText("MusicXMLを読み込むと、ここに譜面が流れます",16,H/2);return}
   const mine=S.song.parts[S.my];
-  const all=S.song.parts.flatMap(p=>p.notes.map(n=>n.midi)); let lo=Math.min(...all)-2, hi=Math.max(...all)+2;
+  // the pitch range fits the voices; piano notes outside it are left out of the picture
+  const all=S.song.parts.filter(p=>!p.piano).flatMap(p=>p.notes.map(n=>n.midi)); let lo=Math.min(...all)-2, hi=Math.max(...all)+2;
   const pxBeat=Math.max(36,W/10), headX=W*0.3, lyricH=22, top=S.chords?40:18;
   const y=m=>top+(hi-m)/(hi-lo)*(H-lyricH-top-8);
   const xb=b=>headX+(b-S.pos)*pxBeat;
@@ -734,7 +792,9 @@ function draw(){
       prev=d; } };
   // other parts
   S.song.parts.forEach((p,i)=>{ if(i===S.my) return;
-    g2.strokeStyle=css("--other"); g2.lineWidth=3; g2.lineCap="round";
+    g2.strokeStyle=css(p.piano?"--piano":"--other"); g2.lineWidth=p.piano?2:3; g2.lineCap="round";
+    if(p.piano){ g2.globalAlpha=0.6; for(const n of p.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W||n.midi<lo||n.midi>hi) continue;
+      g2.beginPath(); g2.moveTo(x1+2,y(n.midi)); g2.lineTo(x2-2,y(n.midi)); g2.stroke();} g2.globalAlpha=1; return; }
     for(const n of p.notes){const x1=xb(n.start),x2=xb(n.start+n.dur); if(x2<0||x1>W) continue; 
       g2.beginPath(); g2.moveTo(x1+2,y(n.midi)); g2.lineTo(x2-2,y(n.midi)); g2.stroke();
       degLabel(i,n,x1,x2,y(n.midi)-4,false);}
@@ -756,7 +816,7 @@ function draw(){
   // current chord readout
   const cur=segAt(Math.max(0,S.pos)); const nm=cur&&cur.name?chordText(cur):"–"; const d=cur?cur.deg[S.my]:null;
   const role=d?S.song.parts[S.my].name+" は "+(DEG_JA[d]||d):(cur&&cur.name?S.song.parts[S.my].name+" は休みか経過音":"");
-  if($("chordName").textContent!==nm) $("chordName").textContent=nm; if($("chordRole").textContent!==role) $("chordRole").textContent=role;
+  if($("chordName").textContent!==nm){ $("chordName").textContent=nm; $("chordName").title=nm; } if($("chordRole").textContent!==role) $("chordRole").textContent=role;
   // playhead
   g2.strokeStyle=css("--fg"); g2.lineWidth=2; g2.beginPath(); g2.moveTo(headX,0); g2.lineTo(headX,H-lyricH); g2.stroke();
 }
@@ -791,16 +851,45 @@ cv.addEventListener("wheel",e=>{ if(!S.song) return;
   S.pos+=dx*unit/pxPerBeat(); clampPos(); draw(); },{passive:false});
 
 // ---------- loading ----------
-function loadText(t,remember){ try{ setSong(parseMusicXML(t)); if(remember){try{localStorage.setItem("qp_score",t)}catch(e){}} }catch(e){ $("songTitle").textContent=e.message; } }
-$("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true))};
+// song library: every loaded MusicXML is kept in this browser (IndexedDB, keyed by title)
+const LIB={db:null};
+function libOpen(){ return new Promise(res=>{ try{ const r=indexedDB.open("qp_lib",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("songs",{keyPath:"title"});
+  r.onsuccess=()=>{LIB.db=r.result;res(r.result)}; r.onerror=()=>res(null); }catch(e){res(null)} }); }
+function libTx(mode,fn){ return new Promise(res=>{ if(!LIB.db) return res(null); try{ const tx=LIB.db.transaction("songs",mode), st=tx.objectStore("songs");
+  const rq=fn(st); tx.oncomplete=()=>res(rq?rq.result:null); tx.onerror=tx.onabort=()=>res(null); }catch(e){res(null)} }); }
+async function libList(){ const all=await libTx("readonly",st=>st.getAll())||[]; return all.sort((a,b)=>a.title.localeCompare(b.title,"ja",{numeric:true})); }
+async function libRefresh(cur){ const all=await libList(), sel=$("libSel"); sel.innerHTML="";
+  if(!all.length){ sel.add(new Option("(まだありません)","")); sel.disabled=true; $("libDel").disabled=true; return; }
+  sel.disabled=false; $("libDel").disabled=false;
+  for(const s of all) sel.add(new Option(s.title,s.title));
+  if(cur&&all.some(s=>s.title===cur)) sel.value=cur; }
+function setLast(t){ try{localStorage.setItem("qp_last",t)}catch(e){} }
+async function loadText(t,remember){ let song; try{ song=parseMusicXML(t); setSong(song); }catch(e){ $("songTitle").textContent=e.message; return; }
+  if(remember){ await libTx("readwrite",st=>st.put({title:song.title,xml:t,saved:Date.now()})); setLast(song.title);
+    if(!LIB.db){ try{localStorage.setItem("qp_score",t)}catch(e){} } await libRefresh(song.title); } }
+$("libSel").onchange=async()=>{ const k=$("libSel").value; if(!k) return; if(S.playing) stop();
+  const rec=await libTx("readonly",st=>st.get(k)); if(rec){ loadText(rec.xml,false); setLast(k); } };
+$("libDel").onclick=async()=>{ const k=$("libSel").value; if(!k||!confirm("「"+k+"」をこの端末から消しますか?")) return;
+  await libTx("readwrite",st=>st.delete(k)); await libRefresh(S.song&&S.song.title);
+  if(S.song&&S.song.title===k){ const n=$("libSel").value; if(n) $("libSel").onchange(); } };
+$("file").onchange=e=>{const f=e.target.files[0]; if(f) f.text().then(t=>loadText(t,true)); e.target.value=""};
 $("drop").addEventListener("dragover",e=>e.preventDefault());
 $("drop").addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.text().then(t=>loadText(t,true))});
-{const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms";}
+{const r=load("route","wired"); $("route").value=r; setRoute(r,true); S.lag=load("lag",S.lag); $("lag").value=S.lag; $("lagVal").textContent=S.lag+"ms"; setVlag(load("vlag",r==="bt"?200:0));}
 S.chordFmt=load("chordFmt","name"); $("chordFmt").value=S.chordFmt; S.solfa=load("solfa",false); $("solfa").setAttribute("aria-pressed",String(S.solfa));
 S.chords=load("chords",true); $("chordToggle").setAttribute("aria-pressed",String(S.chords));
 const emb=$("embedded").textContent.trim();
-let saved=null; try{saved=localStorage.getItem("qp_score")}catch(e){}
-if(emb) loadText(emb); else if(saved) loadText(saved); else draw();
+(async()=>{ await libOpen();
+  let saved=null, last=null; try{saved=localStorage.getItem("qp_score"); last=localStorage.getItem("qp_last")}catch(e){}
+  // move the single song kept by older versions into the library
+  if(saved&&LIB.db){ try{ const t=parseMusicXML(saved).title; await libTx("readwrite",st=>st.put({title:t,xml:saved,saved:Date.now()})); if(!last){last=t;setLast(t);} localStorage.removeItem("qp_score"); }catch(e){} }
+  if(emb){ loadText(emb); await libRefresh(); return; }
+  let rec=last?await libTx("readonly",st=>st.get(last)):null;
+  if(!rec){ const all=await libList(); rec=all[0]||null; }
+  if(rec){ loadText(rec.xml,false); await libRefresh(rec.title); }
+  else if(saved){ loadText(saved,false); await libRefresh(); }
+  else { draw(); await libRefresh(); } })();
 </script>
 </body>
 </html>
